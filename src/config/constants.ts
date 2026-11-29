@@ -136,3 +136,14 @@ export const CLINIC_COUNTED_SMS_PURPOSES: readonly string[] = ['PAYMENT_RECEIPT'
  * must lose access at once).
  */
 export const MIN_CLINIC_ADMINS = 2;
+
+/**
+ * Multi-factor login deadline (owner, 29 Nov 2026; penetration test PT-03):
+ * admins and doctors have MFA_SETUP_GRACE_DAYS to set up their authenticator
+ * app, counted from sign-up, or from MFA_DEADLINE_FROM for accounts that
+ * existed before. After that they can still log in with their PIN, but the
+ * console only lets them reach Settings → Multi-factor login until it is set
+ * up (enforced on the server in requireStaffSession).
+ */
+export const MFA_SETUP_GRACE_DAYS = 14;
+export const MFA_DEADLINE_FROM = new Date('2026-12-01T00:00:00+03:00');
