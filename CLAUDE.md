@@ -57,6 +57,18 @@ USSD-first clinic management platform for small clinics in Kenya. See
   up, PIN-only login plus a reminder banner; once set up, the code is
   always asked. Owner confirmed it working 24 Nov 2026: DHA box ticked,
   DPIA action A2 done (v1.4).
+  Owner, 29 Nov 2026 (pen test PT-03): 14-day deadline (`MFA_SETUP_GRACE_DAYS`;
+  existing accounts by 15 Dec 2026); after it, PIN login still works but
+  the server allows only Settings → Multi-factor login until set up.
+  Owner password minimum raised to 12 (PT-01); owner-console MFA still to build.
+- **Audit trail kept 7 years (owner, 29 Nov 2026)**, like the records it
+  tracks: Privacy Notice 2026-11-29, DPIA v1.7, Audit Trail Specification
+  v1.2 all say so. Automatic deletion is gap G7 (Q2 2027).
+- **Patients can turn service SMS off in the portal** (Account tab, "SMS
+  messages", `smsOptOut`), as the Privacy Notice promises (owner, 29 Nov 2026).
+- **Security tests 29 Nov 2026:** internal pen test + vulnerability
+  assessment, no critical findings; reports DHA-PTR / DHA-VAR-ACISI-2026-001
+  (not in the repo; evidence zip in Drive "02 Test and DR records").
 
 - **SHA claims: optional add-on, kept OFF (owner, 26 Nov 2026).** Not part
   of ACISI's core. Two switches, both off by default: server `SHA_ENABLED`
