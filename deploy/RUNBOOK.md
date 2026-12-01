@@ -589,6 +589,30 @@ prints SUMMARY and "test copy deleted". The report is saved in
 no patient data in them) to fill in the DR Test Report, Backup & Recovery
 Policy and DHA log.
 
+## Remote check-in fee: off / on
+
+Since 1 Dec 2026 remote check-in is free (owner's decision). Nothing needs
+setting: `CHECKIN_FEE_ENABLED` is off when it is missing. With it off, no
+check-in M-Pesa prompt is sent, nothing is shown as owed, and the hourly
+check lifts any fee restriction still in place.
+
+Check it's off after deploying the release: check in from the website at a
+test clinic. It should go straight to "You're checked in" with no prompt on
+the phone, and the front desk queue shows "No fee".
+
+After this release, everyone is asked once to accept the updated Terms of
+Service (1 Dec 2026: "Checking in is free") at their next login. That's
+expected.
+
+To charge again later (first update the Terms of Service, "Checking in is
+free" section, which promises patients and clinics notice before a fee
+starts):
+
+1. `sudo nano /etc/acisi/acisi.env`, add `CHECKIN_FEE_ENABLED=true` (keep
+   `CHECKIN_FEE_AMOUNT_KES`, at least 50 on the live till).
+2. `sudo systemctl restart acisi`
+3. Check in once from your own phone and pay the prompt.
+
 ## Switching ACISI's M-Pesa to production (Buy Goods till)
 
 Do this only after the release that adds `MPESA_TILL_NUMBER` is deployed.

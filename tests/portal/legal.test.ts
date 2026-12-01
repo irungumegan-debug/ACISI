@@ -313,7 +313,8 @@ describe('web check-in: one check-in per clinic per day, and status polling', ()
     // Only PAID visits not yet finished, and PENDING_PAYMENT ones still within the STK window, count.
     const lookup = mockFindCheckIn.mock.calls[0][0].where;
     expect(lookup).toMatchObject({ patientId: 'patient-1', clinicId: 'clinic-A' });
-    expect(lookup.OR.map((o: { status: string }) => o.status)).toEqual(['PAID', 'PENDING_PAYMENT']);
+    // A free check-in (NO_FEE) also counts, so checking in twice never makes a second visit.
+    expect(lookup.OR.map((o: { status: unknown }) => o.status)).toEqual([{ in: ['PAID', 'NO_FEE'] }, 'PENDING_PAYMENT']);
     // A pending check-in blocks for the whole day (the query settles it, or it becomes NEEDS_REVIEW).
     expect(lookup.OR[1].createdAt.gte).toEqual(lookup.OR[0].createdAt.gte);
   });

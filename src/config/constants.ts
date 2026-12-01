@@ -40,8 +40,12 @@ export const IDLE_LOGOFF_SECONDS = 15 * 60;
  */
 export const OWNER_SESSION_TTL_SECONDS = 2 * 60 * 60;
 
-/** Minimum length for the owner's password (set via scripts/createOwner.ts): 6, the owner's choice (16 Nov 2026), same as staff PINs. Wrong tries are locked out (pinLockout). */
-export const OWNER_PASSWORD_MIN_LENGTH = 6;
+/**
+ * Minimum length for the owner's password (set via scripts/createOwner.ts): 12, the owner's choice
+ * (29 Nov 2026, penetration test finding PT-01; was 6). Applies when a password is set or reset;
+ * an existing password keeps working. Wrong tries are locked out (pinLockout).
+ */
+export const OWNER_PASSWORD_MIN_LENGTH = 12;
 
 /**
  * The one setting for wrong-PIN lockout (and the owner's wrong passwords):
@@ -132,3 +136,14 @@ export const CLINIC_COUNTED_SMS_PURPOSES: readonly string[] = ['PAYMENT_RECEIPT'
  * must lose access at once).
  */
 export const MIN_CLINIC_ADMINS = 2;
+
+/**
+ * Multi-factor login deadline (owner, 29 Nov 2026; penetration test PT-03):
+ * admins and doctors have MFA_SETUP_GRACE_DAYS to set up their authenticator
+ * app, counted from sign-up, or from MFA_DEADLINE_FROM for accounts that
+ * existed before. After that they can still log in with their PIN, but the
+ * console only lets them reach Settings → Multi-factor login until it is set
+ * up (enforced on the server in requireStaffSession).
+ */
+export const MFA_SETUP_GRACE_DAYS = 14;
+export const MFA_DEADLINE_FROM = new Date('2026-12-01T00:00:00+03:00');

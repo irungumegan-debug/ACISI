@@ -9,6 +9,7 @@ import { recordAuditEvent } from './auditService';
 import { isSessionRevoked, revokeSessionsFor } from './sessionRevocation';
 import { clearLockout, isLockedOut, lockoutMessage, recordWrongPin } from './pinLockout';
 import { sendSms, smsCanReach } from './smsService';
+import { MFA_DEADLINE_FROM, MFA_SETUP_GRACE_DAYS } from '../config/constants';
 
 /**
  * Multi-factor login for the roles that can see or manage the most (clinic
@@ -25,7 +26,9 @@ import { sendSms, smsCanReach } from './smsService';
  *   and the person hasn't set up an app.
  *
  * Admins and doctors who haven't set up an app yet log in with their PIN
- * only, and see a reminder on every page until they do.
+ * only, and see a reminder (with the deadline) on every page. Once the
+ * deadline has passed (mfaSetupDueAt), the console lets them reach only
+ * Settings → Multi-factor login until they set it up.
  *
  * A device can be remembered for 30 days; a PIN reset or deactivation
  * forgets every remembered device. A lost phone: the clinic admin resets
@@ -45,6 +48,27 @@ export const TRUSTED_DEVICE_COOKIE = 'acisi_staff_device';
 
 /** 'setup' is only the Settings setup (startAppSetup), never a login step. */
 export type MfaMethod = 'authenticator' | 'setup' | 'sms';
+
+/** When an account must have its authenticator app set up: MFA_SETUP_GRACE_DAYS after sign-up, or after MFA_DEADLINE_FROM for older accounts. */
+export function mfaSetupDueAt(createdAt: Date): Date {
+  const from = createdAt > MFA_DEADLINE_FROM ? createdAt : MFA_DEADLINE_FROM;
+  return new Date(from.getTime() + MFA_SETUP_GRACE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** Earliest moment any account can be overdue: no database lookup is needed before it. */
+const EARLIEST_DUE = mfaSetupDueAt(MFA_DEADLINE_FROM);
+
+/**
+ * True when this admin or doctor is past their deadline and still has no
+ * authenticator app. Always false while multi-factor login is off, for
+ * other roles, and before the first possible deadline.
+ */
+export async function mfaSetupOverdue(staffId: string, role: string, now: Date = new Date()): Promise<boolean> {
+  if (!mfaRequiredFor(role) || now < EARLIEST_DUE) return false;
+  const staff = await prisma.staff.findUnique({ where: { id: staffId }, select: { createdAt: true, totpEnabledAt: true } });
+  if (!staff || staff.totpEnabledAt) return false;
+  return now >= mfaSetupDueAt(staff.createdAt);
+}
 
 /** True for admins and doctors once STAFF_MFA_ENABLED=true (see config/env.ts). */
 export function mfaRequiredFor(role: string): boolean {

@@ -66,8 +66,10 @@ async function loggedInAgent() {
 
 it('Settings: status says multi-factor login is available and not set up yet', async () => {
   const agent = await loggedInAgent();
+  (prisma.staff.findUnique as jest.Mock).mockResolvedValueOnce({ totpEnabledAt: null, createdAt: new Date('2026-11-20T08:00:00Z') });
   const res = await agent.get('/auth/mfa');
-  expect(res.body).toEqual({ available: true, setUp: false, setUpAt: null });
+  // Accounts from before the deadline rule get 14 days from 1 Dec 2026 (EAT).
+  expect(res.body).toEqual({ available: true, setUp: false, setUpAt: null, requiredBy: '2026-12-14T21:00:00.000Z', overdue: false });
 });
 
 it('Settings: setup shows a QR code; the first code from the app saves it, and the next login asks for the app code', async () => {

@@ -57,12 +57,15 @@ export async function initiateCheckIn(input: InitiateCheckInInput): Promise<Init
       ? input.appointmentId
       : ((await findArrivalMatch(input.patientId, input.clinicId, input.departmentId))?.id ?? null);
 
+  // Free check-in (CHECKIN_FEE_ENABLED off, owner 1 Dec 2026): NO_FEE,
+  // KES 0, no M-Pesa prompt and no old fees collected.
+  const feeOn = env.CHECKIN_FEE_ENABLED;
   // Pay later (C20): the patient joins the queue now and the fee is
   // confirmed in the background, so a slow or failed M-Pesa never keeps
   // anyone from being seen. Any fee still owed from earlier is collected in
   // the same prompt ("old fee + new fee").
-  const outstanding = await getOutstandingFees(input.patientId);
-  const amountKes = env.CHECKIN_FEE_AMOUNT_KES + outstanding.totalKes;
+  const outstanding = feeOn ? await getOutstandingFees(input.patientId) : { totalKes: 0 };
+  const amountKes = feeOn ? env.CHECKIN_FEE_AMOUNT_KES + outstanding.totalKes : 0;
   const assignedDoctorId = await assignDoctorForCheckIn(input.clinicId, input.departmentId);
   const now = new Date();
   const checkIn = await prisma.$transaction(async (tx) => {
@@ -74,10 +77,9 @@ export async function initiateCheckIn(input: InitiateCheckInInput): Promise<Init
         ussdSessionId: input.ussdSessionId,
         amountKes,
         includesOutstandingKes: outstanding.totalKes,
-        status: 'PENDING_PAYMENT',
+        status: feeOn ? 'PENDING_PAYMENT' : 'NO_FEE',
         appointmentId,
-        queuedBeforePaymentAt: now,
-        paymentRequestedAt: now,
+        ...(feeOn ? { queuedBeforePaymentAt: now, paymentRequestedAt: now } : {}),
       },
     });
     await tx.encounter.create({
@@ -100,8 +102,16 @@ export async function initiateCheckIn(input: InitiateCheckInInput): Promise<Init
     action: 'CHECK_IN_CREATED',
     entityType: 'CheckIn',
     entityId: checkIn.id,
-    metadata: { clinicId: input.clinicId, departmentId: input.departmentId, appointmentId, includesOutstandingKes: outstanding.totalKes },
+    metadata: {
+      clinicId: input.clinicId,
+      departmentId: input.departmentId,
+      appointmentId,
+      includesOutstandingKes: outstanding.totalKes,
+      ...(feeOn ? {} : { noFee: true }),
+    },
   });
+
+  if (!feeOn) return { checkIn, wasAlreadyInitiated: false };
 
   try {
     const stkResponse = await initiateStkPush({
@@ -739,6 +749,8 @@ export class NothingOwedError extends Error {
  * If this prompt fails too, the fees simply stay owed.
  */
 export async function payOutstandingFees(patientId: string): Promise<{ checkInId: string; amountKes: number }> {
+  // Check-in is free for now: nothing is collected, old fees included.
+  if (!env.CHECKIN_FEE_ENABLED) throw new NothingOwedError();
   const owed = await getOutstandingFees(patientId);
   const oldest = owed.checkIns[0];
   if (!oldest) throw new NothingOwedError();

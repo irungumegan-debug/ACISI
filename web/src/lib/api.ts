@@ -100,6 +100,11 @@ export interface StaffSessionSummary {
   role: 'RECEPTIONIST' | 'CLINICIAN' | 'DOCTOR' | 'ADMIN' | 'LAB_TECHNICIAN';
 }
 
+export interface SmsPreference {
+  smsOptOut: boolean;
+  updatedAt: string | null;
+}
+
 export interface SharingOverview {
   allowSharing: boolean;
   accessToday: { clinicName: string; until: string }[];
@@ -284,6 +289,15 @@ export const api = {
 
   payFees() {
     return request<{ checkInId: string; amountKes: number }>('/patients/fees/pay', { method: 'POST' });
+  },
+
+  // ---- SMS preference (Account tab) ----
+  getSmsPreference() {
+    return request<SmsPreference>('/patients/sms-preference');
+  },
+
+  setSmsPreference(smsOptOut: boolean) {
+    return request<SmsPreference>('/patients/sms-preference', { method: 'PUT', body: JSON.stringify({ smsOptOut }) });
   },
 
   // ---- Sharing records with other clinics ----

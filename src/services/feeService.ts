@@ -69,6 +69,11 @@ export function restrictionMessage(owedKes: number): string {
 }
 
 export async function getFeeStatus(patientId: string, now: Date = new Date()): Promise<FeeStatus> {
+  // Check-in is free for now (CHECKIN_FEE_ENABLED off): nothing is shown as
+  // owed and nobody is restricted, even over fees from before the switch.
+  if (!env.CHECKIN_FEE_ENABLED) {
+    return { owedKes: 0, oldestOwedAt: null, daysOwed: 0, reminder: false, restricted: false, restrictionMessage: null };
+  }
   const [owed, patient] = await Promise.all([
     getOutstandingFees(patientId),
     prisma.patient.findUnique({ where: { id: patientId }, select: { feeRestrictedAt: true } }),
@@ -141,6 +146,23 @@ export async function liftRestrictionIfClear(patientId: string): Promise<boolean
 export async function applyFeeRestrictions(now: Date = new Date()): Promise<{ restricted: number; lifted: number }> {
   let restricted = 0;
   let lifted = 0;
+
+  // Check-in is free for now: lift every restriction still in place.
+  if (!env.CHECKIN_FEE_ENABLED) {
+    const stuck = await prisma.patient.findMany({ where: { feeRestrictedAt: { not: null } }, select: { id: true } });
+    for (const { id } of stuck) {
+      const { count } = await prisma.patient.updateMany({ where: { id, feeRestrictedAt: { not: null } }, data: { feeRestrictedAt: null } });
+      if (count === 0) continue;
+      lifted += 1;
+      await recordAuditEvent({
+        actorType: 'SYSTEM',
+        action: 'FEE_RESTRICTION_LIFTED',
+        entityType: 'Patient',
+        entityId: id,
+      });
+    }
+    return { restricted, lifted };
+  }
 
   if (env.FEE_RESTRICTION_ENABLED) {
     const cutoff = new Date(now.getTime() - FEE_RESTRICTION_DAY * DAY_MS);

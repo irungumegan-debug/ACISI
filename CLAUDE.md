@@ -13,6 +13,16 @@ USSD-first clinic management platform for small clinics in Kenya. See
 - **USSD check-in:** planned for Dec 2026 / early 2027. When live, add the
   USSD code to the walk-in invite SMS (see invite template:
   `buildWalkInInviteSms` in `src/services/smsTemplates.ts`).
+- **Remote check-in is free for now (owner, 1 Dec 2026):** no check-in fee
+  until patients are used to ACISI; the fee comes back later. Server switch
+  `CHECKIN_FEE_ENABLED`, off by default: remote check-in is `NO_FEE`, KES 0,
+  no M-Pesa prompt, nothing owed, no restrictions. Keep the fee code; don't
+  delete it. Terms of Service updated 1 Dec 2026 (version 2026-12-01:
+  "Checking in is free", refunds kept for fees paid before). Before
+  switching back on: update the Terms again, SMS/portal notice to patients,
+  30 days' notice to clinics (runbook "Remote check-in fee: off / on").
+  Privacy Notice still describes the fee (owner chose to leave it; it
+  over-describes, and changing it means DPIA/ODPC/DHA updates).
 - **ACISI check-in fee on live M-Pesa: confirmed working 20 Nov 2026**
   (owner paid a real STK prompt from their phone; payment showed on
   acisi.co.ke). Production Daraja, Buy Goods till (runbook "Switching ACISI's
@@ -57,7 +67,33 @@ USSD-first clinic management platform for small clinics in Kenya. See
   up, PIN-only login plus a reminder banner; once set up, the code is
   always asked. Owner confirmed it working 24 Nov 2026: DHA box ticked,
   DPIA action A2 done (v1.4).
+  Owner, 29 Nov 2026 (pen test PT-03): 14-day deadline (`MFA_SETUP_GRACE_DAYS`;
+  existing accounts by 15 Dec 2026); after it, PIN login still works but
+  the server allows only Settings → Multi-factor login until set up.
+  Owner password minimum raised to 12 (PT-01); owner-console MFA still to build.
+- **Audit trail kept 7 years (owner, 29 Nov 2026)**, like the records it
+  tracks: Privacy Notice 2026-11-29, DPIA v1.7, Audit Trail Specification
+  v1.2 all say so. Automatic deletion is gap G7 (Q2 2027).
+- **Patients can turn service SMS off in the portal** (Account tab, "SMS
+  messages", `smsOptOut`), as the Privacy Notice promises (owner, 29 Nov 2026).
+- **Security tests 29 Nov 2026:** internal pen test + vulnerability
+  assessment, no critical findings; reports DHA-PTR / DHA-VAR-ACISI-2026-001
+  (not in the repo; evidence zip in Drive "02 Test and DR records").
 
+- **Ideas for later (owner, 1 Dec 2026), not started:**
+  - SHA claims: no more work until DHA replies (see the SHA item below).
+  - Record transfer to non-ACISI clinics: an add-on so a patient's record
+    can go to a clinic that doesn't use ACISI (idea, needs defining; needs
+    patient consent and Privacy Notice/DPIA/ODPC updates first).
+  - Power cuts: ACISI's server is in a data centre (HostAfrica, Kenya), so
+    it keeps running; clinics need 2-3 hours for their own router and
+    devices (router UPS, phones on mobile data). Possibly a clinic guide or
+    an offline mode for the front desk later.
+  - Maternity (antenatal/postnatal): after universities are onboarded and
+    clinics start. Inpatient delivery stays out (outpatient first).
+  - Child immunisation tracking for mothers (KEPI schedule, reminders):
+    idea, pairs with maternity. Children are under 18, so the under-18
+    check and data-protection documents must cover it first.
 - **SHA claims: optional add-on, kept OFF (owner, 26 Nov 2026).** Not part
   of ACISI's core. Two switches, both off by default: server `SHA_ENABLED`
   (off: /api/staff/sha/* not mounted, 404, like USSD) and per clinic

@@ -1,4 +1,4 @@
-const mockEnv = { FEE_RESTRICTION_ENABLED: true };
+const mockEnv = { FEE_RESTRICTION_ENABLED: true, CHECKIN_FEE_ENABLED: true };
 jest.mock('../../src/config/env', () => ({ env: mockEnv }));
 jest.mock('../../src/db/prisma', () => ({
   prisma: {

@@ -8,6 +8,7 @@ import { FeeNotice } from '../components/FeeNotice';
 import { VisitTodayCard } from '../components/VisitToday';
 import { MyFiles } from '../components/MyFiles';
 import { MyAllergies } from '../components/MyAllergies';
+import { SmsPreferencePanel } from '../components/SmsPreference';
 import type { PatientIdentity } from '../lib/api';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -291,8 +292,8 @@ function CheckInPanel({ patientCode }: { patientCode: string }) {
         identity,
       );
       setPrivacyAckRequired(false);
-      // Already paid here today: show that visit instead of charging again.
-      setStage(checkIn.status === 'PAID' ? { kind: 'paid', checkIn, existing } : { kind: 'waiting', checkIn });
+      // Already paid here today, or a free check-in (NO_FEE): show the visit. Only a fee waits for M-Pesa.
+      setStage(checkIn.status === 'PAID' || checkIn.status === 'NO_FEE' ? { kind: 'paid', checkIn, existing } : { kind: 'waiting', checkIn });
     } catch (err) {
       setStage(null);
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
@@ -335,11 +336,13 @@ function CheckInPanel({ patientCode }: { patientCode: string }) {
           <p>{checkIn.queuePosition === 1 ? 'You’re next in line.' : `You’re number ${checkIn.queuePosition} in the queue.`}</p>
         )}
         <p>
-          {checkIn.status === 'PAID'
-            ? 'Payment received. Show your patient ID at the front desk when you arrive.'
-            : 'You’re in the queue. Your ACISI check-in fee didn’t go through: you can pay it from the notice at the top of this page. Show your patient ID at the front desk when you arrive.'}
+          {checkIn.status === 'NO_FEE'
+            ? 'Show your patient ID at the front desk when you arrive.'
+            : checkIn.status === 'PAID'
+              ? 'Payment received. Show your patient ID at the front desk when you arrive.'
+              : 'You’re in the queue. Your ACISI check-in fee didn’t go through: you can pay it from the notice at the top of this page. Show your patient ID at the front desk when you arrive.'}
         </p>
-        {checkIn.status !== 'PAID' && <ResendPromptButton checkIn={checkIn} onResent={promptResent} />}
+        {checkIn.status !== 'PAID' && checkIn.status !== 'NO_FEE' && <ResendPromptButton checkIn={checkIn} onResent={promptResent} />}
       </div>
     );
   }
@@ -827,6 +830,7 @@ function AccountPanel({ patientCode }: { patientCode: string }) {
         Patient ID <strong>{patientCode}</strong>
       </p>
       <SharingPanel />
+      <SmsPreferencePanel />
       <div className="panel">
         <h2>Legal</h2>
         <p>How ACISI and your clinics use your data, and the terms you agreed to.</p>

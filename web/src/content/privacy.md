@@ -24,7 +24,7 @@ We collect only what the clinic and ACISI need to check you in, keep your record
 
 From patients, we collect your name, phone number, sex and date of birth, and the name and phone number of your next of kin. To identify you correctly, we also record your national ID, passport, birth certificate or alien number. You give us these yourself, or clinic staff record them when you check in.
 
-For each visit, we record the clinic, department, reason for visit, check-in time and your place in the queue. The clinic and the doctors who treat you add your health data: consultation notes, diagnosis, prescriptions, test results and appointments.
+For each visit, we record the clinic, department, reason for visit, check-in time and your place in the queue. The clinic and the doctors who treat you add your health data: consultation notes, diagnosis, prescriptions, allergies, vital signs (such as blood pressure and weight), your medical problems, illnesses that run in your family, lab tests and results, medicines given, documents uploaded by you or the clinic, and appointments.
 
 We also keep payment records: the check-in fee, your visit bill, how you paid, the amount and the M-Pesa or card reference. These come from you, the clinic and Safaricom. We record the choices you make too, such as opting out of SMS, agreeing to the check-in invitation, or consenting to share your records with another clinic.
 
@@ -58,7 +58,7 @@ Service messages are part of your care: check-in confirmations, visit summaries,
 
 Invitations, such as asking walk-in patients to check in from home next time, are sent only with your consent and never contain health information.
 
-We never use your health data for marketing. To stop SMS, tell the clinic staff or change the setting in your patient portal.
+We never use your health data for marketing. To stop SMS, tell the clinic staff or turn off "SMS messages" in the Account tab of your patient portal. Codes you ask for, such as a PIN reset code, are still sent.
 
 ## How do payments work?
 
@@ -102,7 +102,7 @@ Everyone with access to ACISI signs a confidentiality undertaking, and staff acc
 
 We keep data only as long as there is a clear reason, never "just in case".
 
-We keep visit and health records while you are a patient of the clinic, then for 7 years after your last visit. Payment and tax records are kept for 7 years. SMS logs, website and security logs are kept for 12 months. Staff accounts are kept while active and for 12 months after, and contact form messages are kept for 12 months after the conversation ends.
+We keep visit and health records while you are a patient of the clinic, then for 7 years after your last visit. Payment and tax records are kept for 7 years. The audit trail, which records who viewed or changed your records, is kept for 7 years, as long as the records it relates to. SMS logs, website logs and server security logs are kept for 12 months. Staff accounts are kept while active and for 12 months after, and contact form messages are kept for 12 months after the conversation ends.
 
 **Disposal.** When the period ends, we permanently delete electronic data, including backup copies as they roll over, or anonymise it so no one can be identified. Any printed material is shredded. When a clinic stops using ACISI, it can export its records first, then we delete or return them as our agreement with that clinic sets out.
 
@@ -144,4 +144,4 @@ You can reach the ODPC through its website, [odpc.go.ke](https://www.odpc.go.ke)
 
 We review this notice at least once a year and whenever how we use data changes. We post the new version here with its date and tell clinics and patients about important changes by email or SMS.
 
-**Last updated:** 24 November 2026
+**Last updated:** 29 November 2026

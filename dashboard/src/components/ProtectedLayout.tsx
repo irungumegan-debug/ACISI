@@ -3,7 +3,7 @@ import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { BarChart3, CalendarDays, FileBarChart, ClipboardList, FlaskConical, LogOut, Menu, Network, ScrollText, Settings, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api, ApiError, LegalStatus } from '../lib/api';
+import { api, ApiError, LegalStatus, MfaStatus } from '../lib/api';
 import { CONFIDENTIALITY_UNDERTAKING_PATH, legalBoxSatisfied, PRIVACY_PATH, TERMS_PATH } from '../lib/legal';
 import { Avatar, btn, LogoMark, Skeleton } from './ui';
 
@@ -163,30 +163,36 @@ function SecondAdminBanner() {
 /**
  * Admins and doctors: a reminder on every page (except Settings, where the
  * setup is) while multi-factor login is switched on and they haven't set up
- * their authenticator app yet.
+ * their authenticator app yet, with their deadline. Past the deadline the
+ * server allows only Settings → Multi-factor login, so they are taken there.
  */
 function MfaSetupBanner() {
   const { session } = useAuth();
   const { pathname } = useLocation();
-  const [needsSetup, setNeedsSetup] = useState(false);
+  const [status, setStatus] = useState<MfaStatus | null>(null);
   const eligible = session?.role === 'ADMIN' || session?.role === 'DOCTOR';
   useEffect(() => {
     if (!eligible) return;
     let cancelled = false;
     api
       .getMfaStatus()
-      .then((s) => !cancelled && setNeedsSetup(s.available && !s.setUp))
+      .then((s) => !cancelled && setStatus(s))
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [eligible, pathname]);
+  const needsSetup = Boolean(status?.available && !status.setUp);
   if (!eligible || !needsSetup || pathname === '/settings') return null;
+  if (status?.overdue) return <Navigate to="/settings" replace />;
+  const by = status?.requiredBy ? new Date(status.requiredBy).toLocaleDateString('en-KE', { dateStyle: 'medium' }) : null;
   return (
     <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400 bg-gold-tint px-4 py-3 text-sm text-navy-900 print:hidden">
       <p className="flex items-center gap-2 font-semibold">
         <ShieldAlert size={18} aria-hidden className="flex-none" />
-        Protect your login: set up multi-factor login with an authenticator app (about 2 minutes).
+        {by
+          ? `Set up multi-factor login with an authenticator app by ${by} (about 2 minutes). After that date you will need it to use the console.`
+          : 'Protect your login: set up multi-factor login with an authenticator app (about 2 minutes).'}
       </p>
       <NavLink to="/settings" className="rounded-full bg-navy-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-navy-800">
         Set it up in Settings
