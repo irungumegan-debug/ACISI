@@ -17,8 +17,12 @@ USSD-first clinic management platform for small clinics in Kenya. See
   until patients are used to ACISI; the fee comes back later. Server switch
   `CHECKIN_FEE_ENABLED`, off by default: remote check-in is `NO_FEE`, KES 0,
   no M-Pesa prompt, nothing owed, no restrictions. Keep the fee code; don't
-  delete it. Before switching back on, the Terms of Service need updating
-  (runbook "Remote check-in fee: off / on").
+  delete it. Terms of Service updated 1 Dec 2026 (version 2026-12-01:
+  "Checking in is free", refunds kept for fees paid before). Before
+  switching back on: update the Terms again, SMS/portal notice to patients,
+  30 days' notice to clinics (runbook "Remote check-in fee: off / on").
+  Privacy Notice still describes the fee (owner chose to leave it; it
+  over-describes, and changing it means DPIA/ODPC/DHA updates).
 - **ACISI check-in fee on live M-Pesa: confirmed working 20 Nov 2026**
   (owner paid a real STK prompt from their phone; payment showed on
   acisi.co.ke). Production Daraja, Buy Goods till (runbook "Switching ACISI's

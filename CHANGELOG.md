@@ -13,6 +13,7 @@ clinic without paying, while they get used to ACISI; the fee comes back later.
 | New server setting `CHECKIN_FEE_ENABLED`, **off by default**. Off: a remote check-in (web, USSD, or staff checking in a booking) is saved as `NO_FEE`, KES 0, goes straight into the queue, and no M-Pesa prompt is sent. | Patients, front desk |
 | Nothing is shown as owed, the profile has no "Pay" button, and no account is restricted, including over fees from before. Restrictions still in place are lifted by the hourly check (audit `FEE_RESTRICTION_LIFTED`). | Patients |
 | The USSD confirm screen says "No fee" and ends with "You're checked in"; the web page goes straight to "You're checked in". | Patients |
+| Terms of Service updated (version 2026-12-01): "Checking in is free"; a future fee needs the Terms updated first, notice to patients and 30 days' notice to clinics; refunds still cover fees paid before 1 Dec. Everyone accepts the new Terms once at their next login. | Patients, clinic staff |
 | All the M-Pesa fee code stays. To charge again: `CHECKIN_FEE_ENABLED=true` (runbook "Remote check-in fee: off / on"). | Owner |
 
 ## 2026-11-26: Audit log records logout, session end, lockout and access denied

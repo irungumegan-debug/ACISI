@@ -30,7 +30,7 @@ We work to keep ACISI running and secure at all times. It may occasionally be un
 
 We provide ACISI with reasonable care and skill. We are not responsible for medical decisions or care, for errors in information entered by patients or clinic staff, or for losses caused by events beyond our reasonable control.
 
-Where the law allows, our total responsibility is limited to what you paid us in the 12 months before the problem arose: for patients, the check-in fees; for clinics, the subscription and setup fees. Nothing in these terms takes away rights you have under the Consumer Protection Act or any other Kenyan law that cannot be limited.
+Where the law allows, our total responsibility is limited to what you paid us in the 12 months before the problem arose: for patients, any check-in fees you paid us; for clinics, the subscription and setup fees. Nothing in these terms takes away rights you have under the Consumer Protection Act or any other Kenyan law that cannot be limited.
 
 ### Changes to these terms
 
@@ -52,15 +52,17 @@ You log in to the patient portal with your PIN. If you forget it, you can reset 
 
 When you check in, you choose the clinic and department, and ACISI places you in that clinic's queue. Any waiting time or position we show is an estimate. The clinic decides the order patients are seen, and may see urgent cases first. A check-in does not guarantee you will be seen that day: the clinic may close early, a doctor may be unavailable, or the clinic may refer you elsewhere.
 
-### The check-in fee
+### Checking in is free
 
-Checking in remotely costs KSh 100, paid to ACISI by M-Pesa when you check in. The fee pays for the check-in service and is not part of your medical bill. Walk-in patients checked in by clinic staff do not pay it. If the fee ever changes, we will show the new amount before you pay.
+Checking in remotely with ACISI is currently free: you do not pay ACISI anything to check in, and no M-Pesa request is sent. Walk-in patients checked in by clinic staff do not pay ACISI either.
+
+We may introduce a check-in fee in future. If we do, we will update these terms first, tell you by SMS or in the portal before it starts, and always show the amount before you pay. You will still be able to check in at the clinic's front desk without paying ACISI.
 
 Your bill for the visit itself is set by the clinic and paid to the clinic's own till, paybill, card machine or cash desk, never to ACISI. Questions about that bill go to the clinic.
 
 ### Refunds
 
-We refund the KSh 100 check-in fee in full if the clinic cancels, closes or cannot see you on the day you checked in, if M-Pesa charged you more than once for the same check-in, or if you were charged but the check-in did not go through. We do not refund the fee if you do not arrive, or if you leave before being seen.
+If you paid ACISI a check-in fee (before 1 December 2026, or under a future fee), we refund it in full if the clinic cancelled, closed or could not see you on the day you checked in, if M-Pesa charged you more than once for the same check-in, or if you were charged but the check-in did not go through. We do not refund the fee if you did not arrive, or if you left before being seen.
 
 To ask for a refund, email acisi.help@gmail.com or call 0746404155 within 14 days, with your phone number and the M-Pesa reference. We send approved refunds back to the same M-Pesa number within 7 days.
 
@@ -86,7 +88,7 @@ Subscription fees are paid in advance, monthly or yearly, by M-Pesa or bank tran
 
 Founding clinics receive the discounted price and conditions set out in their founding clinic offer, locked for the period stated there. After that period, the clinic moves to the standard price, with at least 30 days' notice. We may change our prices with at least 30 days' written notice, and a new price applies from the clinic's next billing period.
 
-The patient check-in fee is charged by ACISI to patients who check in remotely, and is separate from the clinic's subscription. Payments for patients' visits go to the clinic's own till, paybill or card machine, never to ACISI.
+ACISI does not currently charge patients to check in. If we introduce a patient check-in fee in future, it will be charged by ACISI, separate from the clinic's subscription, and we will tell clinics at least 30 days before it starts. Payments for patients' visits go to the clinic's own till, paybill or card machine, never to ACISI.
 
 ### The clinic's responsibilities
 
@@ -120,4 +122,4 @@ We may end the service with 30 days' written notice, or sooner if the clinic ser
 
 When the service ends, the clinic can export all of its records free of charge, in a common format, for 30 days. After that, we delete the clinic's data from ACISI, and from our backups as they roll over, except anything the law requires us to keep. The clinic's data is always its own, and we will never hold it back.
 
-**Last updated:** 8 October 2026
+**Last updated:** 1 December 2026

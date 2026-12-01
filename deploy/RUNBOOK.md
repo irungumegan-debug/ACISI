@@ -600,8 +600,13 @@ Check it's off after deploying the release: check in from the website at a
 test clinic. It should go straight to "You're checked in" with no prompt on
 the phone, and the front desk queue shows "No fee".
 
-To charge again later (update the Terms of Service first: they still say
-KSh 100):
+After this release, everyone is asked once to accept the updated Terms of
+Service (1 Dec 2026: "Checking in is free") at their next login. That's
+expected.
+
+To charge again later (first update the Terms of Service, "Checking in is
+free" section, which promises patients and clinics notice before a fee
+starts):
 
 1. `sudo nano /etc/acisi/acisi.env`, add `CHECKIN_FEE_ENABLED=true` (keep
    `CHECKIN_FEE_AMOUNT_KES`, at least 50 on the live till).
