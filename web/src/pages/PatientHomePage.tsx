@@ -8,6 +8,7 @@ import { FeeNotice } from '../components/FeeNotice';
 import { VisitTodayCard } from '../components/VisitToday';
 import { MyFiles } from '../components/MyFiles';
 import { MyAllergies } from '../components/MyAllergies';
+import { SmsPreferencePanel } from '../components/SmsPreference';
 import type { PatientIdentity } from '../lib/api';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -829,6 +830,7 @@ function AccountPanel({ patientCode }: { patientCode: string }) {
         Patient ID <strong>{patientCode}</strong>
       </p>
       <SharingPanel />
+      <SmsPreferencePanel />
       <div className="panel">
         <h2>Legal</h2>
         <p>How ACISI and your clinics use your data, and the terms you agreed to.</p>

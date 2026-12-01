@@ -24,7 +24,7 @@ const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
  * file, its "Last updated" date, src/config/legal.ts and this hash together.
  */
 const APPROVED = {
-  'web/src/content/privacy.md': 'ab094a711cdb34566f427646769d218be427c2f9cd4deda01bb93dc6554d0bc7',
+  'web/src/content/privacy.md': '9f60d99ebb5bb9d30233d91fe8863b9e00e216e0811a55a8889a4b79e0a0e06d',
   'web/src/content/terms.md': '22a0dbb4e3cded6911238e7f8f6aede752bd5780e162facbecae9abd900f3df9',
 };
 

@@ -30,6 +30,8 @@ import {
   TRUSTED_DEVICE_COOKIE,
   TRUSTED_DEVICE_DAYS,
   verifyLoginCode,
+  mfaSetupDueAt,
+  mfaSetupOverdue,
 } from '../services/staffMfaService';
 
 export interface AuthenticatedRequest extends Request {
@@ -202,8 +204,16 @@ authRouter.get('/me', requireStaffSession, (req, res) => {
  */
 authRouter.get('/mfa', requireStaffSession, async (req, res) => {
   const { staffId, role } = (req as AuthenticatedRequest).dashboardSession;
-  const staff = await prisma.staff.findUnique({ where: { id: staffId }, select: { totpEnabledAt: true } });
-  res.json({ available: mfaRequiredFor(role), setUp: Boolean(staff?.totpEnabledAt), setUpAt: staff?.totpEnabledAt?.toISOString() ?? null });
+  const staff = await prisma.staff.findUnique({ where: { id: staffId }, select: { totpEnabledAt: true, createdAt: true } });
+  const available = mfaRequiredFor(role);
+  const setUp = Boolean(staff?.totpEnabledAt);
+  res.json({
+    available,
+    setUp,
+    setUpAt: staff?.totpEnabledAt?.toISOString() ?? null,
+    requiredBy: available && !setUp && staff ? mfaSetupDueAt(staff.createdAt).toISOString() : null,
+    overdue: available && !setUp ? await mfaSetupOverdue(staffId, role) : false,
+  });
 });
 
 authRouter.post('/mfa/setup', requireStaffSession, async (req, res) => {
@@ -262,6 +272,11 @@ authRouter.post('/reset-pin', (_req, res) => {
   res.status(410).json({ error: STAFF_PIN_RESET_BY_ADMIN_MESSAGE });
 });
 
+/** What an admin or doctor past the multi-factor deadline can still reach. */
+const MFA_SETUP_ALLOWED_PATHS = /^\/api\/staff\/(auth|legal)(\/|$)/;
+export const MFA_SETUP_REQUIRED_MESSAGE =
+  'Set up multi-factor login to continue: open Settings → Multi-factor login. The deadline for your account has passed.';
+
 export async function requireStaffSession(req: Request, res: Response, next: NextFunction): Promise<void> {
   const token = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   if (!token) {
@@ -276,6 +291,13 @@ export async function requireStaffSession(req: Request, res: Response, next: Nex
       return;
     }
     (req as AuthenticatedRequest).dashboardSession = session;
+    // Past the multi-factor deadline without an authenticator app: only
+    // login/Settings → Multi-factor login (and legal acceptance) until set up.
+    const path = `${req.baseUrl}${req.path}`;
+    if (!MFA_SETUP_ALLOWED_PATHS.test(path) && (await mfaSetupOverdue(session.staffId, session.role))) {
+      res.status(403).json({ error: MFA_SETUP_REQUIRED_MESSAGE, code: 'MFA_SETUP_REQUIRED' });
+      return;
+    }
     // A change made by the person counts as activity; background reads don't.
     if (req.method !== 'GET') await markSessionActive('staff', token);
     next();

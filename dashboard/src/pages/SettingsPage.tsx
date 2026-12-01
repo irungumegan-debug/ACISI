@@ -35,12 +35,18 @@ export function SettingsPage() {
   };
   useEffect(loadMfa, []);
 
-  // Doctors: Settings holds only their own multi-factor login.
-  if (session?.role !== 'ADMIN') {
+  // Doctors: Settings holds only their own multi-factor login. Anyone past
+  // the multi-factor deadline sees only that too, until it is set up.
+  if (session?.role !== 'ADMIN' || mfa?.overdue) {
     return (
       <div className="max-w-3xl">
         <h1 className="font-display text-2xl font-bold tracking-tight text-navy-900 sm:text-[28px]">Settings</h1>
         <p className="mb-6 mt-1 text-sm text-ink-500">Your login security.</p>
+        {mfa?.overdue && (
+          <p role="alert" className="mb-5 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
+            The deadline to set up multi-factor login has passed. Set it up below to continue using ACISI. It takes about 2 minutes.
+          </p>
+        )}
         {mfa === null ? null : mfa.available ? (
           <MfaSetupSection status={mfa} onChanged={loadMfa} />
         ) : (
