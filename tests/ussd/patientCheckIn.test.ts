@@ -95,3 +95,16 @@ describe('checkinConfirm', () => {
     expect(result.response).toContain('M-Pesa prompt');
   });
 });
+
+describe('checkinConfirm (free check-in)', () => {
+  it('confirms a NO_FEE check-in without mentioning M-Pesa', async () => {
+    mockInitiateCheckIn.mockResolvedValue({ checkIn: { id: 'ci-1', status: 'NO_FEE' } });
+    const session = { ...freshSession(), data: { clinicName: 'Sunrise Clinic', patientId: 'p-1', clinicId: 'c-1', departmentId: 'd-1' } };
+
+    const result = await checkinConfirm(session, '1');
+
+    expect(result.continueSession).toBe(false);
+    expect(result.response).toContain("You're checked in at Sunrise Clinic");
+    expect(result.response).not.toMatch(/M-Pesa/);
+  });
+});

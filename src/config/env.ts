@@ -59,6 +59,16 @@ const envSchema = z.object({
   MPESA_PASSKEY: z.string().min(1, 'MPESA_PASSKEY is required'),
   MPESA_CALLBACK_URL: z.string().url('MPESA_CALLBACK_URL must be a valid URL'),
 
+  // ACISI's remote check-in fee. OFF unless this is exactly "true" (owner,
+  // 1 Dec 2026: check-in is free for now while patients get used to ACISI;
+  // the fee comes back later). Off: a remote check-in (web, USSD, or staff
+  // checking in a booking) is saved as NO_FEE, KES 0, with no M-Pesa prompt,
+  // nothing is shown as owed and nobody is restricted. The M-Pesa code all
+  // stays, so switching it back on is this one setting.
+  CHECKIN_FEE_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   CHECKIN_FEE_AMOUNT_KES: z.coerce.number().positive().default(100),
   // Restricting accounts over an unpaid check-in fee (C20). Off unless this
   // is exactly "true": switch it on only once the Terms of Service say so.
@@ -203,7 +213,7 @@ export function productionMpesaProblems(e: Env): string[] {
   if (!e.MPESA_CALLBACK_URL.startsWith('https://')) {
     problems.push('MPESA_CALLBACK_URL: must start with https:// when MPESA_ENV=production');
   }
-  if (e.CHECKIN_FEE_AMOUNT_KES < MIN_LIVE_CHECKIN_FEE_KES) {
+  if (e.CHECKIN_FEE_ENABLED && e.CHECKIN_FEE_AMOUNT_KES < MIN_LIVE_CHECKIN_FEE_KES) {
     problems.push(`CHECKIN_FEE_AMOUNT_KES: must be at least ${MIN_LIVE_CHECKIN_FEE_KES} when MPESA_ENV=production (is a test value still set?)`);
   }
   return problems;

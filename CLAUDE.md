@@ -13,6 +13,12 @@ USSD-first clinic management platform for small clinics in Kenya. See
 - **USSD check-in:** planned for Dec 2026 / early 2027. When live, add the
   USSD code to the walk-in invite SMS (see invite template:
   `buildWalkInInviteSms` in `src/services/smsTemplates.ts`).
+- **Remote check-in is free for now (owner, 1 Dec 2026):** no check-in fee
+  until patients are used to ACISI; the fee comes back later. Server switch
+  `CHECKIN_FEE_ENABLED`, off by default: remote check-in is `NO_FEE`, KES 0,
+  no M-Pesa prompt, nothing owed, no restrictions. Keep the fee code; don't
+  delete it. Before switching back on, the Terms of Service need updating
+  (runbook "Remote check-in fee: off / on").
 - **ACISI check-in fee on live M-Pesa: confirmed working 20 Nov 2026**
   (owner paid a real STK prompt from their phone; payment showed on
   acisi.co.ke). Production Daraja, Buy Goods till (runbook "Switching ACISI's
@@ -58,6 +64,20 @@ USSD-first clinic management platform for small clinics in Kenya. See
   always asked. Owner confirmed it working 24 Nov 2026: DHA box ticked,
   DPIA action A2 done (v1.4).
 
+- **Ideas for later (owner, 1 Dec 2026), not started:**
+  - SHA claims: no more work until DHA replies (see the SHA item below).
+  - Record transfer to non-ACISI clinics: an add-on so a patient's record
+    can go to a clinic that doesn't use ACISI (idea, needs defining; needs
+    patient consent and Privacy Notice/DPIA/ODPC updates first).
+  - Power cuts: ACISI's server is in a data centre (HostAfrica, Kenya), so
+    it keeps running; clinics need 2-3 hours for their own router and
+    devices (router UPS, phones on mobile data). Possibly a clinic guide or
+    an offline mode for the front desk later.
+  - Maternity (antenatal/postnatal): after universities are onboarded and
+    clinics start. Inpatient delivery stays out (outpatient first).
+  - Child immunisation tracking for mothers (KEPI schedule, reminders):
+    idea, pairs with maternity. Children are under 18, so the under-18
+    check and data-protection documents must cover it first.
 - **SHA claims: optional add-on, kept OFF (owner, 26 Nov 2026).** Not part
   of ACISI's core. Two switches, both off by default: server `SHA_ENABLED`
   (off: /api/staff/sha/* not mounted, 404, like USSD) and per clinic

@@ -9,6 +9,8 @@ process.env.MPESA_CONSUMER_SECRET ??= 'test-consumer-secret';
 process.env.MPESA_SHORTCODE ??= '174379';
 process.env.MPESA_PASSKEY ??= 'test-passkey';
 process.env.MPESA_CALLBACK_URL ??= 'https://example.com/api/mpesa/callback';
+// Most payment tests exercise the fee; tests of free check-in set this to 'false'.
+process.env.CHECKIN_FEE_ENABLED ??= 'true';
 // A fixed test key (never used anywhere real), so encryption runs in tests.
 process.env.DATA_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString('base64');
 

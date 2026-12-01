@@ -10,7 +10,9 @@ import { logger } from '../../utils/logger';
 const CURRENT_YEAR = new Date().getFullYear();
 
 function confirmPrompt(clinicName: string): string {
-  return `CON Check in at ${clinicName} for KES ${env.CHECKIN_FEE_AMOUNT_KES}?\n1. Confirm\n2. Cancel`;
+  return env.CHECKIN_FEE_ENABLED
+    ? `CON Check in at ${clinicName} for KES ${env.CHECKIN_FEE_AMOUNT_KES}?\n1. Confirm\n2. Cancel`
+    : `CON Check in at ${clinicName}? No fee.\n1. Confirm\n2. Cancel`;
 }
 
 /**
@@ -151,6 +153,13 @@ export const checkinConfirm: UssdStateHandler = async (session, input) => {
 
     if (checkIn.status === 'FAILED') {
       return { response: 'END We could not start the payment request. Please try again shortly.', continueSession: false };
+    }
+
+    if (checkIn.status === 'NO_FEE') {
+      return {
+        response: `END You're checked in at ${clinicName}. Show your ACISI patient ID at the front desk when you arrive.`,
+        continueSession: false,
+      };
     }
 
     return {

@@ -39,8 +39,8 @@ const checkinSchema = z.object({
 const PORTAL_QUERY_AFTER_MS = 20 * 1000;
 
 /**
- * The patient's live check-in at this clinic today, if any: PAID with the
- * visit not yet finished, or still PENDING_PAYMENT. Checking in again while
+ * The patient's live check-in at this clinic today, if any: PAID (or NO_FEE,
+ * a free check-in) with the visit not yet finished, or still PENDING_PAYMENT. Checking in again while
  * one exists would only create a duplicate (and a second fee). A pending one
  * can't block the patient for long: the status query settles it, or after
  * an hour it becomes NEEDS_REVIEW, which doesn't block (front desk sorts it
@@ -54,7 +54,7 @@ async function findActiveCheckInToday(patientId: string, clinicId: string) {
       clinicId,
       OR: [
         // A finished visit (DONE) doesn't block coming back later the same day.
-        { status: 'PAID', createdAt: { gte: start }, encounter: { status: { not: 'DONE' } } },
+        { status: { in: ['PAID', 'NO_FEE'] }, createdAt: { gte: start }, encounter: { status: { not: 'DONE' } } },
         { status: 'PENDING_PAYMENT', createdAt: { gte: start } },
       ],
     },
