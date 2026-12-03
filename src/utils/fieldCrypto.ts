@@ -40,6 +40,8 @@ export const ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
   'allergyOverrideReason',
   // pharmacy_orders: the pharmacy's note (e.g. which medicine was out of stock)
   'pharmacyNote',
+  // visit_feedback: the patient's comment
+  'feedbackComment',
   // staff: authenticator-app secret
   'totpSecret',
   // patients: national Client Registry ID (HIE)

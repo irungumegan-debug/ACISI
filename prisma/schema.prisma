@@ -201,6 +201,11 @@ model Clinic {
   /// queue is used. Off (default): checkout works as before.
   pharmacyEnabled           Boolean    @default(false)
   pharmacyChangedAt         DateTime?
+  /// Patient feedback (clinic admin, Settings -> Patient feedback). On: about
+  /// 30 minutes after checkout the patient gets one SMS with a private link
+  /// to rate the visit (1-5, optional comment). Off (default): nothing sent.
+  feedbackEnabled           Boolean    @default(false)
+  feedbackChangedAt         DateTime?
   createdAt                 DateTime   @default(now())
   updatedAt                 DateTime   @updatedAt
 
@@ -217,6 +222,7 @@ model Clinic {
   labTests         LabTest[]
   labOrders        LabOrder[]
   pharmacyOrders   PharmacyOrder[]
+  visitFeedback    VisitFeedback[]
   allergies        PatientAllergy[]
   notifiableCases  NotifiableDiseaseCase[]
   healthEvents     PublicHealthEvent[]
@@ -560,6 +566,7 @@ model Encounter {
 
   bill              Bill?
   pharmacyOrder     PharmacyOrder?
+  feedback          VisitFeedback?
   labOrders         LabOrder[]
   notifiableCases   NotifiableDiseaseCase[]
   prescriptionItems PrescriptionItem[]
@@ -1656,4 +1663,40 @@ model PharmacyOrder {
 
   @@index([clinicId, status])
   @@map("pharmacy_orders")
+}
+
+/// Patient feedback on a finished visit. One row per visit, created when the
+/// feedback SMS is due (the row is the "already handled" marker, so a visit is
+/// never asked twice). The SMS carries a random token; only its SHA-256 hash
+/// is stored. The patient answers once, without logging in, before
+/// expiresAt. Department and doctor are copied from the visit so reports
+/// don't change if the visit is edited later. Never deleted with the visit's
+/// clinical record rules: kept like the visit.
+model VisitFeedback {
+  id              String    @id @default(cuid())
+  encounterId     String    @unique
+  encounter       Encounter @relation(fields: [encounterId], references: [id])
+  clinicId        String
+  clinic          Clinic    @relation(fields: [clinicId], references: [id])
+  departmentId    String?
+  doctorId        String?
+  /// SHA-256 (hex) of the token in the SMS link. Null when no SMS was sent.
+  tokenHash       String?   @unique
+  /// sent | opted_out | failed
+  smsOutcome      String
+  expiresAt       DateTime
+  /// 1 (very poor) to 5 (excellent). Null until the patient answers.
+  rating          Int?
+  /// What went well (rating 4-5) or what to improve (1-3): keys from FEEDBACK_ASPECTS.
+  aspects         String[]  @default([])
+  /// The patient's own words, max 500 characters. Encrypted at rest.
+  feedbackComment String?
+  /// The patient agreed the clinic may contact them about this feedback;
+  /// only then do admins see who wrote it.
+  contactOk       Boolean   @default(false)
+  submittedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([clinicId, createdAt])
+  @@map("visit_feedback")
 }
