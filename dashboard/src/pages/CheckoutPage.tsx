@@ -37,6 +37,7 @@ import { HieVisitPanel } from '../components/HieVisitPanel';
 import { ShaVisitPanel } from '../components/ShaVisitPanel';
 import { ServiceOrdersToArrange } from '../components/ServiceOrders';
 import { Dispensing } from '../components/Dispensing';
+import { PrescriptionPdfLink, SendToPharmacy } from '../components/Pharmacy';
 
 const input = `${field.input} text-base sm:text-[15px]`;
 const label = field.label;
@@ -703,6 +704,7 @@ export function CheckoutPage() {
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
+  const [sentToPharmacy, setSentToPharmacy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -782,7 +784,13 @@ export function CheckoutPage() {
 
       <ServiceOrdersToArrange encounterId={view.encounterId} />
 
-      <Dispensing encounterId={view.encounterId} />
+      <SendToPharmacy
+        encounterId={view.encounterId}
+        canSend={view.visitStatus === 'READY_FOR_CHECKOUT' || view.visitStatus === 'DONE'}
+        onChange={(p) => setSentToPharmacy(p.order !== null)}
+      />
+
+      <Dispensing key={sentToPharmacy ? 'pharmacy' : 'desk'} encounterId={view.encounterId} readOnly={sentToPharmacy} />
 
       {view.prescription && (
         <section className={`${sectionCard} print:hidden`} aria-label="Prescription for this visit">
@@ -794,6 +802,9 @@ export function CheckoutPage() {
           </h2>
           <p className="mt-3 whitespace-pre-wrap text-sm text-ink-700">{view.prescription}</p>
           <p className="mt-2 text-xs text-ink-500">As written by the doctor. Shown so medicines can be added to the bill.</p>
+          <div className="mt-3">
+            <PrescriptionPdfLink encounterId={view.encounterId} />
+          </div>
         </section>
       )}
 

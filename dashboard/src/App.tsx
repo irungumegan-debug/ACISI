@@ -19,11 +19,14 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { DailySummaryPage } from './pages/DailySummaryPage';
 import { LabQueuePage } from './pages/LabQueuePage';
 import { LabOrderPage } from './pages/LabOrderPage';
+import { PharmacyQueuePage } from './pages/PharmacyQueuePage';
+import { PharmacyOrderPage } from './pages/PharmacyOrderPage';
 
-/** A doctor's home is their own queue, a lab technician's the lab queue; everyone else lands on the front-desk queue. */
+/** A doctor's home is their own queue, a lab technician's the lab queue, a pharmacist's the pharmacy queue; everyone else lands on the front-desk queue. */
 function HomeRedirect() {
   const { session } = useAuth();
-  const target = session?.role === 'DOCTOR' ? '/doctor/queue' : session?.role === 'LAB_TECHNICIAN' ? '/lab/queue' : '/queue';
+  const target =
+    session?.role === 'DOCTOR' ? '/doctor/queue' : session?.role === 'LAB_TECHNICIAN' ? '/lab/queue' : session?.role === 'PHARMACIST' ? '/pharmacy/queue' : '/queue';
   return <Navigate to={target} replace />;
 }
 
@@ -67,6 +70,8 @@ export function App() {
             <Route path="/doctor/encounters/:id" element={<DoctorEncounterPage />} />
             <Route path="/lab/queue" element={<LabQueuePage />} />
             <Route path="/lab/orders/:id" element={<LabOrderPage />} />
+            <Route path="/pharmacy/queue" element={<PharmacyQueuePage />} />
+            <Route path="/pharmacy/orders/:id" element={<PharmacyOrderPage />} />
           </Route>
         </Routes>
       </AuthProvider>

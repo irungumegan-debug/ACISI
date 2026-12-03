@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Clock, FlaskConical, ReceiptText, Stethoscope, UsersRound } from 'lucide-react';
+import { CheckCircle2, Clock, FlaskConical, ReceiptText, Stethoscope, UsersRound } from 'lucide-react';
 import { api, VisitToday } from '../lib/api';
 
 /** How often the card asks for the latest place in the queue while the page is open. */
 const REFRESH_MS = 20_000;
+
+/**
+ * Fired on window whenever a visit's stage changes (e.g. front desk checked
+ * it out), so "My records" reloads at once and shows the visit summary.
+ */
+export const VISITS_CHANGED_EVENT = 'acisi:visits-changed';
+
+function stageKey(visits: VisitToday[]): string {
+  return visits.map((v) => `${v.encounterId}:${v.stage}`).join('|');
+}
 
 function placeText(position: number): string {
   if (position === 1) return 'You’re next';
@@ -40,6 +50,19 @@ function StageLine({ v }: { v: VisitToday }) {
           <FlaskConical size={22} aria-hidden /> At the lab
         </p>
       );
+    case 'COMPLETE':
+      return (
+        <>
+          <p className="visit-place">
+            <CheckCircle2 size={22} aria-hidden /> Visit complete
+          </p>
+          <p>
+            You’ve been checked out
+            {v.checkedOutAt ? ` at ${new Date(v.checkedOutAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}` : ''}. Your visit
+            summary is in My records.
+          </p>
+        </>
+      );
     default:
       return (
         <>
@@ -64,11 +87,15 @@ export function VisitTodayCard() {
   useEffect(() => {
     let stopped = false;
     let timer: number | undefined;
+    let lastKey: string | null = null;
     async function load(): Promise<void> {
       if (document.visibilityState === 'visible') {
         try {
           const r = await api.getVisitToday();
           if (stopped) return;
+          const key = stageKey(r.visits);
+          if (lastKey !== null && key !== lastKey) window.dispatchEvent(new Event(VISITS_CHANGED_EVENT));
+          lastKey = key;
           setVisits(r.visits);
           setUpdatedAt(new Date());
         } catch {

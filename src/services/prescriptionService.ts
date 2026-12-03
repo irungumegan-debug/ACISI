@@ -315,3 +315,44 @@ export async function listMedications(encounterIds: string[], now: Date = new Da
     };
   });
 }
+
+/** One medicine split into the parts a pharmacy reads: what, how much, how often, how long. */
+export interface PrescriptionDrugView {
+  id: string;
+  drugName: string;
+  /** "1 tablet", "5 ml". */
+  dose: string;
+  /** "Oral", "Topical" (DHA route name). */
+  route: string;
+  /** "3 times a day". */
+  frequency: string;
+  /** "5 days", or null when the doctor gave no duration. */
+  duration: string | null;
+  /** "15 tablets" to dispense, or null. */
+  quantity: string | null;
+  /** DHA instructions and the doctor's own note, as one sentence string. */
+  instructions: string | null;
+  /** The whole line as the visit text has it. */
+  text: string;
+  /** Dispensing (checkout or pharmacy): DISPENSED, NOT_DISPENSED or null. */
+  dispenseStatus: string | null;
+}
+
+export function toPrescriptionDrugView(r: Parameters<typeof rowToLine>[0] & { id: string; dispenseStatus?: string | null }): PrescriptionDrugView {
+  const line = rowToLine(r);
+  const notes = [...line.instructionCodes.map((c) => dhaDisplay('instructions', c) ?? c), ...(line.instructions ? [line.instructions] : [])]
+    .map((t) => t.replace(/\.?$/, '.'))
+    .join(' ');
+  return {
+    id: r.id,
+    drugName: line.drugName,
+    dose: `${num(line.doseValue)} ${unitWord(line.doseUnit, line.doseValue)}`,
+    route: dhaDisplay('routes', line.route) ?? line.route,
+    frequency: FREQUENCIES[line.frequency as FrequencyCode]?.label ?? line.frequency,
+    duration: line.durationDays ? `${line.durationDays} day${line.durationDays === 1 ? '' : 's'}` : null,
+    quantity: line.quantity ? `${num(line.quantity)} ${unitWord(line.quantityUnit ?? line.doseUnit, line.quantity)}` : null,
+    instructions: notes || null,
+    text: formatPrescriptionLine(line),
+    dispenseStatus: r.dispenseStatus ?? null,
+  };
+}

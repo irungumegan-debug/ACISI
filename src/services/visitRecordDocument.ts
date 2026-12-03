@@ -15,6 +15,7 @@ const STAFF_ROLE_LABEL: Record<StaffRole, string> = {
   RECEPTIONIST: 'Receptionist',
   ADMIN: 'Clinic Administrator',
   LAB_TECHNICIAN: 'Lab Technician',
+  PHARMACIST: 'Pharmacist',
 };
 
 export interface VisitRecordData {

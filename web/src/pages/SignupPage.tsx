@@ -55,6 +55,7 @@ type Step =
   | { kind: 'doctor' }
   | { kind: 'staff' }
   | { kind: 'lab' }
+  | { kind: 'pharmacy' }
   | { kind: 'clinic' }
   | { kind: 'staff-confirm'; staffCode: string }
   | { kind: 'clinic-confirm'; inviteCode: string; staffCode: string };
@@ -76,6 +77,9 @@ export function SignupPage() {
         {step.kind === 'lab' && (
           <StaffSignupForm role="LAB_TECHNICIAN" onBack={() => setStep({ kind: 'picker' })} onDone={(staffCode) => setStep({ kind: 'staff-confirm', staffCode })} />
         )}
+        {step.kind === 'pharmacy' && (
+          <StaffSignupForm role="PHARMACIST" onBack={() => setStep({ kind: 'picker' })} onDone={(staffCode) => setStep({ kind: 'staff-confirm', staffCode })} />
+        )}
         {step.kind === 'clinic' && (
           <ClinicSignupForm
             onBack={() => setStep({ kind: 'picker' })}
@@ -94,7 +98,7 @@ export function SignupPage() {
   );
 }
 
-function RolePicker({ onPick }: { onPick: (kind: 'patient' | 'doctor' | 'staff' | 'lab' | 'clinic') => void }) {
+function RolePicker({ onPick }: { onPick: (kind: 'patient' | 'doctor' | 'staff' | 'lab' | 'pharmacy' | 'clinic') => void }) {
   return (
     <>
       <h1 className="auth-h1">Create your account</h1>
@@ -104,6 +108,7 @@ function RolePicker({ onPick }: { onPick: (kind: 'patient' | 'doctor' | 'staff' 
         <RoleCard role="doctor" title="Doctor" sub="Consult and manage prescriptions" onPick={() => onPick('doctor')} />
         <RoleCard role="staff" title="Front desk staff" sub="Manage the queue and checkout" onPick={() => onPick('staff')} />
         <RoleCard role="lab" title="Lab technician" sub="Work the lab queue and enter results" onPick={() => onPick('lab')} />
+        <RoleCard role="pharmacy" title="Pharmacist" sub="Work the pharmacy queue and dispense prescriptions" onPick={() => onPick('pharmacy')} />
         <RoleCard role="clinic" title="Register your clinic" sub="First time on ACISI? Start here as clinic admin" onPick={() => onPick('clinic')} />
       </div>
     </>
@@ -388,7 +393,7 @@ function StaffSignupForm({
   onBack,
   onDone,
 }: {
-  role: 'DOCTOR' | 'RECEPTIONIST' | 'LAB_TECHNICIAN';
+  role: 'DOCTOR' | 'RECEPTIONIST' | 'LAB_TECHNICIAN' | 'PHARMACIST';
   onBack: () => void;
   onDone: (staffCode: string) => void;
 }) {
@@ -456,7 +461,7 @@ function StaffSignupForm({
       <button type="button" className="auth-back" onClick={onBack}>
         &larr; Back
       </button>
-      <h1 className="auth-h1">{role === 'DOCTOR' ? 'Doctor sign up' : role === 'LAB_TECHNICIAN' ? 'Lab technician sign up' : 'Staff sign up'}</h1>
+      <h1 className="auth-h1">{role === 'DOCTOR' ? 'Doctor sign up' : role === 'LAB_TECHNICIAN' ? 'Lab technician sign up' : role === 'PHARMACIST' ? 'Pharmacist sign up' : 'Staff sign up'}</h1>
       <p className="auth-sub">
         {role === 'DOCTOR'
           ? "Doctor accounts are set up by your clinic. If your clinic is already on ACISI, ask your admin for an invite code."

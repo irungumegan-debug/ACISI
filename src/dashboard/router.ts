@@ -21,6 +21,7 @@ import { env } from '../config/env';
 import { serviceOrdersRouter } from './serviceOrders';
 import { vitalsRouter } from './vitals';
 import { dispensingRouter } from './dispensing';
+import { pharmacyAdminRouter, pharmacyRouter, prescriptionsRouter } from './pharmacy';
 
 export const dashboardRouter = Router();
 
@@ -30,6 +31,9 @@ dashboardRouter.use('/clinic', clinicSettingsRouter);
 dashboardRouter.use('/files', filesRouter);
 dashboardRouter.use('/lab', labRouter);
 dashboardRouter.use('/lab-tests', labTestsAdminRouter);
+dashboardRouter.use('/pharmacy', pharmacyRouter);
+dashboardRouter.use('/pharmacy-setting', pharmacyAdminRouter);
+dashboardRouter.use('/prescriptions', prescriptionsRouter);
 dashboardRouter.use('/patients', patientsRouter);
 dashboardRouter.use('/checkins', checkinsRouter);
 dashboardRouter.use('/doctor', doctorRouter);

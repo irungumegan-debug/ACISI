@@ -5,7 +5,7 @@ import { legalBoxSatisfied, PRIVACY_PATH, TERMS_PATH } from '../lib/legal';
 import { EMPTY_IDENTITY, IdentityFields } from '../components/IdentityFields';
 import { RecordRequestsNotice, SharingPanel } from '../components/RecordSharing';
 import { FeeNotice } from '../components/FeeNotice';
-import { VisitTodayCard } from '../components/VisitToday';
+import { VISITS_CHANGED_EVENT, VisitTodayCard } from '../components/VisitToday';
 import { MyFiles } from '../components/MyFiles';
 import { MyAllergies } from '../components/MyAllergies';
 import { SmsPreferencePanel } from '../components/SmsPreference';
@@ -680,11 +680,41 @@ function AppointmentsPanel() {
   );
 }
 
+/** While "My records" is open and visible, it re-reads every 30 seconds (pharmacy status, lab results). */
+const RECORDS_REFRESH_MS = 30_000;
+
+const PHARMACY_LABEL: Record<NonNullable<VisitHistoryEntry['pharmacy']>['status'], { text: string; tone: string }> = {
+  SENT_TO_PHARMACY: { text: 'Sent to pharmacy', tone: 'tone-info' },
+  DISPENSED: { text: 'Dispensed', tone: 'tone-success' },
+  PARTLY_DISPENSED: { text: 'Partly dispensed', tone: 'tone-warning' },
+};
+
 function RecordsPanel({ patientCode }: { patientCode: string }) {
   const [history, setHistory] = useState<VisitHistoryEntry[] | null>(null);
 
+  // Loaded when the tab opens, and again: right away when a visit changes
+  // (e.g. front desk checks it out), whenever the page comes back into view,
+  // and every 30 seconds while it's visible. It used to load only once, so a
+  // checkout never showed until the patient reloaded the page.
   useEffect(() => {
-    api.getPatientRecords().then((res) => setHistory(res.history));
+    let stopped = false;
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      api
+        .getPatientRecords()
+        .then((res) => !stopped && setHistory(res.history))
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, RECORDS_REFRESH_MS);
+    window.addEventListener(VISITS_CHANGED_EVENT, load);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.removeEventListener(VISITS_CHANGED_EVENT, load);
+      document.removeEventListener('visibilitychange', load);
+    };
   }, []);
 
   return (
@@ -723,8 +753,20 @@ function RecordsPanel({ patientCode }: { patientCode: string }) {
                     <b>
                       <Building2 size={15} aria-hidden /> {h.clinicName}
                     </b>
-                    <span className="pill tone-success">Visit summary</span>
+                    {h.visitStatus === 'IN_PROGRESS' ? (
+                      <span className="pill tone-info">Visit in progress</span>
+                    ) : (
+                      <span className="pill tone-success">Visit complete</span>
+                    )}
                   </div>
+                  {h.doctorName && (
+                    <p className="t-line">
+                      <UserRound size={15} aria-hidden />
+                      <span>
+                        <b>Doctor:</b> {h.doctorName}
+                      </span>
+                    </p>
+                  )}
                   <p className="t-line">
                     <Stethoscope size={15} aria-hidden />
                     <span>
@@ -742,12 +784,41 @@ function RecordsPanel({ patientCode }: { patientCode: string }) {
                       </span>
                     </p>
                   ) : null}
-                  <p className="t-line">
-                    <Pill size={15} aria-hidden />
-                    <span>
-                      <b>Prescription:</b> {h.prescription || 'Not recorded'}
-                    </span>
-                  </p>
+                  {h.prescriptionItems && h.prescriptionItems.length > 0 ? (
+                    <div className="t-line" style={{ display: 'block' }}>
+                      <p style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, flexWrap: 'wrap' }}>
+                        <Pill size={15} aria-hidden />
+                        <b>Prescription</b>
+                        {h.pharmacy && <span className={`pill ${PHARMACY_LABEL[h.pharmacy.status].tone}`}>{PHARMACY_LABEL[h.pharmacy.status].text}</span>}
+                      </p>
+                      <ul style={{ margin: '4px 0 0', paddingLeft: 21 }}>
+                        {h.prescriptionItems.map((d) => (
+                          <li key={d.id}>
+                            <b>{d.drugName}</b>: {d.dose}, {d.frequency}
+                            {d.duration ? `, for ${d.duration}` : ''}
+                            {d.instructions ? `. ${d.instructions}` : ''}
+                            {h.pharmacy?.status === 'PARTLY_DISPENSED' && d.dispenseStatus === 'NOT_DISPENSED' ? ' (not given by the pharmacy)' : ''}
+                          </li>
+                        ))}
+                      </ul>
+                      {h.pharmacy?.note && (
+                        <p style={{ margin: '4px 0 0 21px' }}>
+                          <b>Pharmacy note:</b> {h.pharmacy.note}
+                        </p>
+                      )}
+                      {h.prescriptionRef && (
+                        <p style={{ margin: '4px 0 0 21px', fontSize: '0.9em' }}>Prescription reference: {h.prescriptionRef}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="t-line">
+                      <Pill size={15} aria-hidden />
+                      <span>
+                        <b>Prescription:</b> {h.prescription || 'Not recorded'}
+                        {h.pharmacy && <span className={`pill ${PHARMACY_LABEL[h.pharmacy.status].tone}`} style={{ marginLeft: 8 }}>{PHARMACY_LABEL[h.pharmacy.status].text}</span>}
+                      </span>
+                    </p>
+                  )}
                   {h.labResults && h.labResults.length > 0 && (
                     <div className="t-line" style={{ display: 'block' }}>
                       <p style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
@@ -765,9 +836,16 @@ function RecordsPanel({ patientCode }: { patientCode: string }) {
                       </ul>
                     </div>
                   )}
-                  <a className="btn btn-secondary" style={{ marginTop: 12 }} href={api.recordDownloadUrl(h.encounterId)} download>
-                    <Download size={16} aria-hidden /> Download
-                  </a>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                    <a className="btn btn-secondary" href={api.recordDownloadUrl(h.encounterId)} download>
+                      <Download size={16} aria-hidden /> Download
+                    </a>
+                    {h.prescriptionDownloadable && (
+                      <a className="btn btn-secondary" href={api.prescriptionPdfUrl(h.encounterId)} download>
+                        <Pill size={16} aria-hidden /> Download prescription (PDF)
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

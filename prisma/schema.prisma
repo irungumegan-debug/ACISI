@@ -34,6 +34,11 @@ enum StaffRole {
   /// doctor's note for the lab and the patient's name, ACISI ID, age and
   /// sex. Never diagnoses, prescriptions, history, billing or front desk.
   LAB_TECHNICIAN
+  /// Works the clinic's pharmacy queue (like LAB_TECHNICIAN for the lab):
+  /// sees only prescriptions front desk sent to the pharmacy, with the
+  /// patient's name and ACISI ID, the prescribing doctor and date. Never
+  /// diagnoses, history, phone numbers, billing or front desk.
+  PHARMACIST
 }
 
 enum Sex {
@@ -191,6 +196,11 @@ model Clinic {
   /// this clinic's patients is sent to SHA. See src/hie/shaAddon.ts.
   shaAddonEnabled           Boolean    @default(false)
   shaAddonChangedAt         DateTime?
+  /// The clinic has its own pharmacy (clinic admin, Settings -> Pharmacy).
+  /// On: front desk sees "Send to pharmacy" at checkout and the pharmacy
+  /// queue is used. Off (default): checkout works as before.
+  pharmacyEnabled           Boolean    @default(false)
+  pharmacyChangedAt         DateTime?
   createdAt                 DateTime   @default(now())
   updatedAt                 DateTime   @updatedAt
 
@@ -206,6 +216,7 @@ model Clinic {
   patientFiles     PatientFile[]
   labTests         LabTest[]
   labOrders        LabOrder[]
+  pharmacyOrders   PharmacyOrder[]
   allergies        PatientAllergy[]
   notifiableCases  NotifiableDiseaseCase[]
   healthEvents     PublicHealthEvent[]
@@ -333,6 +344,8 @@ model Staff {
   labOrdersRequested       LabOrder[]              @relation("LabOrderRequestedBy")
   labOrdersStarted         LabOrder[]              @relation("LabOrderStartedBy")
   labOrdersCompleted       LabOrder[]              @relation("LabOrderCompletedBy")
+  pharmacyOrdersSent       PharmacyOrder[]         @relation("PharmacyOrderSentBy")
+  pharmacyOrdersDispensed  PharmacyOrder[]         @relation("PharmacyOrderDispensedBy")
   allergiesRecorded        PatientAllergy[]        @relation("AllergyRecordedBy")
   allergiesRemoved         PatientAllergy[]        @relation("AllergyRemovedBy")
   notifiableCasesDiagnosed NotifiableDiseaseCase[] @relation("NotifiableCaseDiagnosedBy")
@@ -538,9 +551,15 @@ model Encounter {
   /// When the "you're nearly next" SMS was sent (or skipped as not needed),
   /// so it goes at most once per visit (services/queueStatusService.ts).
   nearlyNextSmsAt     DateTime?
+  /// Unique prescription reference (e.g. "RX-7F2K-9QMH"), printed on the
+  /// patient's prescription PDF so the issuing clinic can look it up and
+  /// verify it. Set when the doctor signs a visit with medicines (or, for
+  /// older visits, the first time it is needed). Not secret, not a password.
+  prescriptionRef     String?         @unique
   createdAt           DateTime        @default(now())
 
   bill              Bill?
+  pharmacyOrder     PharmacyOrder?
   labOrders         LabOrder[]
   notifiableCases   NotifiableDiseaseCase[]
   prescriptionItems PrescriptionItem[]
@@ -1601,4 +1620,40 @@ model PatientProblemChange {
 
   @@index([problemId])
   @@map("patient_problem_changes")
+}
+
+enum PharmacyOrderStatus {
+  /// Front desk sent the prescription to the clinic's pharmacy queue.
+  SENT
+  /// The pharmacy gave every medicine.
+  DISPENSED
+  /// The pharmacy gave some medicines (e.g. one was out of stock); see pharmacyNote.
+  PARTLY_DISPENSED
+}
+
+/// A visit's prescription sent by front desk to the clinic's own pharmacy
+/// (pharmacyService). One per visit. Which medicines were given is recorded
+/// on each PrescriptionItem (dispenseStatus, dispensedByStaffId, dispensedAt),
+/// the same fields checkout dispensing uses, so FHIR MedicationDispense keeps
+/// working. Never deleted.
+model PharmacyOrder {
+  id                 String              @id @default(cuid())
+  encounterId        String              @unique
+  encounter          Encounter           @relation(fields: [encounterId], references: [id])
+  clinicId           String
+  clinic             Clinic              @relation(fields: [clinicId], references: [id])
+  status             PharmacyOrderStatus @default(SENT)
+  sentByStaffId      String
+  sentByStaff        Staff               @relation("PharmacyOrderSentBy", fields: [sentByStaffId], references: [id])
+  sentAt             DateTime            @default(now())
+  /// Who marked it dispensed / partly dispensed, and when.
+  dispensedByStaffId String?
+  dispensedByStaff   Staff?              @relation("PharmacyOrderDispensedBy", fields: [dispensedByStaffId], references: [id])
+  dispensedAt        DateTime?
+  /// The pharmacy's note (e.g. "Amoxicillin out of stock"). Required for
+  /// PARTLY_DISPENSED. Shown to the patient. Encrypted at rest.
+  pharmacyNote       String?
+
+  @@index([clinicId, status])
+  @@map("pharmacy_orders")
 }

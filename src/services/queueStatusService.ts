@@ -4,6 +4,7 @@ import { sendPatientSms } from './smsService';
 import { buildNearlyNextSms } from './smsTemplates';
 import { recordAuditEvent } from './auditService';
 import { logger } from '../utils/logger';
+import { kenyaDayRange, kenyaToday } from '../utils/kenyaTime';
 
 /**
  * Where a patient stands in today's queue, however they checked in (walk-in
@@ -42,7 +43,8 @@ export async function queuePositionFor(encounter: QueueEncounter, departmentId: 
 const VISIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const ACTIVE: EncounterStatus[] = ['WAITING', 'IN_CONSULTATION', 'AWAITING_LAB', 'READY_FOR_CHECKOUT'];
 
-export type VisitStage = 'WAITING' | 'BACK_FROM_LAB' | 'WITH_DOCTOR' | 'AT_LAB' | 'READY_FOR_CHECKOUT';
+/** COMPLETE: front desk checked the visit out today; the card says so (and points to the visit summary) until the day ends. */
+export type VisitStage = 'WAITING' | 'BACK_FROM_LAB' | 'WITH_DOCTOR' | 'AT_LAB' | 'READY_FOR_CHECKOUT' | 'COMPLETE';
 
 export interface VisitToday {
   encounterId: string;
@@ -54,12 +56,26 @@ export interface VisitToday {
   queuePosition: number | null;
   /** True while the check-in fee is still being confirmed (pay later). */
   feePending: boolean;
+  /** When front desk checked the visit out (stage COMPLETE only). */
+  checkedOutAt: Date | null;
 }
 
-/** The patient's own visits still in progress (any check-in channel), oldest first. */
+/**
+ * The patient's own visits still in progress (any check-in channel), plus
+ * any checked out today (stage COMPLETE), oldest first. Before, a checked-out
+ * visit simply dropped out of this list, so the portal's card vanished with
+ * nothing saying the visit was done.
+ */
 export async function getVisitsToday(patientId: string, now: Date = new Date()): Promise<VisitToday[]> {
+  const { start: startOfToday } = kenyaDayRange(kenyaToday(now));
   const encounters = await prisma.encounter.findMany({
-    where: { patientId, status: { in: ACTIVE }, createdAt: { gte: new Date(now.getTime() - VISIT_WINDOW_MS) } },
+    where: {
+      patientId,
+      OR: [
+        { status: { in: ACTIVE }, createdAt: { gte: new Date(now.getTime() - VISIT_WINDOW_MS) } },
+        { status: 'DONE', checkedOutAt: { gte: startOfToday } },
+      ],
+    },
     orderBy: { createdAt: 'asc' },
     include: {
       clinic: { select: { name: true } },
@@ -70,7 +86,9 @@ export async function getVisitsToday(patientId: string, now: Date = new Date()):
   return Promise.all(
     encounters.map(async (e) => {
       const stage: VisitStage =
-        e.status === 'WAITING'
+        e.status === 'DONE'
+          ? 'COMPLETE'
+          : e.status === 'WAITING'
           ? e.labOrders.length > 0
             ? 'BACK_FROM_LAB'
             : 'WAITING'
@@ -86,7 +104,8 @@ export async function getVisitsToday(patientId: string, now: Date = new Date()):
         checkedInAt: e.createdAt,
         stage,
         queuePosition: await queuePositionFor(e, e.checkIn.departmentId),
-        feePending: e.checkIn.status !== 'PAID' && e.checkIn.status !== 'NO_FEE' && !e.checkIn.feeSettledAt,
+        feePending: stage !== 'COMPLETE' && e.checkIn.status !== 'PAID' && e.checkIn.status !== 'NO_FEE' && !e.checkIn.feeSettledAt,
+        checkedOutAt: stage === 'COMPLETE' ? (e.checkedOutAt ?? null) : null,
       };
     }),
   );

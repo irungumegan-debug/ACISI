@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { BarChart3, CalendarDays, FileBarChart, ClipboardList, FlaskConical, LogOut, Menu, Network, ScrollText, Settings, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
+import { BarChart3, CalendarDays, FileBarChart, ClipboardList, FlaskConical, LogOut, Menu, Network, Pill, ScrollText, Settings, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError, LegalStatus, MfaStatus } from '../lib/api';
 import { CONFIDENTIALITY_UNDERTAKING_PATH, legalBoxSatisfied, PRIVACY_PATH, TERMS_PATH } from '../lib/legal';
@@ -18,6 +18,9 @@ interface NavItem {
 function navFor(role: string): NavItem[] {
   if (role === 'LAB_TECHNICIAN') {
     return [{ to: '/lab/queue', label: 'Lab queue', icon: FlaskConical, also: ['/lab/orders'] }];
+  }
+  if (role === 'PHARMACIST') {
+    return [{ to: '/pharmacy/queue', label: 'Pharmacy queue', icon: Pill, also: ['/pharmacy/orders'] }];
   }
   if (role === 'DOCTOR') {
     return [
@@ -53,6 +56,7 @@ const ROLE_LABEL: Record<string, string> = {
   CLINICIAN: 'Clinician',
   DOCTOR: 'Doctor',
   LAB_TECHNICIAN: 'Lab technician',
+  PHARMACIST: 'Pharmacist',
 };
 
 const PAGE_TITLES: [string, string][] = [
@@ -71,6 +75,8 @@ const PAGE_TITLES: [string, string][] = [
   ['/doctor/encounters', 'Consultation'],
   ['/lab/queue', 'Lab queue'],
   ['/lab/orders', 'Lab request'],
+  ['/pharmacy/queue', 'Pharmacy queue'],
+  ['/pharmacy/orders', 'Prescription'],
   ['/queue', 'Queue'],
 ];
 

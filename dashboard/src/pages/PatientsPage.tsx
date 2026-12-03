@@ -4,6 +4,7 @@ import { api, PatientListItem } from '../lib/api';
 import { ChevronRight, Search, SearchX, UserRound } from 'lucide-react';
 import { Avatar, btn, Card, EmptyState, field, SkeletonList } from '../components/ui';
 import { FinishWebSignup } from '../components/PhoneVerification';
+import { VerifyPrescription } from '../components/Pharmacy';
 
 export function PatientsPage() {
   const [query, setQuery] = useState('');
@@ -46,6 +47,10 @@ export function PatientsPage() {
 
       <div className="mb-6">
         <FinishWebSignup />
+      </div>
+
+      <div className="mb-6">
+        <VerifyPrescription />
       </div>
 
       {loading && <SkeletonList rows={3} label="Searching" />}

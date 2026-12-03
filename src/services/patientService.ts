@@ -10,6 +10,8 @@ import { generatePatientCode } from '../utils/idCodes';
 import { CONSENT_VERSION, HISTORY_ENCOUNTER_LIMIT } from '../config/constants';
 import { buildVisitRecordDataFromEncounter, VisitLabResult, visitRecordLabInclude } from './visitRecordDocument';
 import { Icd11Entry, parseDiagnosisCodes } from './icd11Service';
+import { patientPrescriptionStatus, PatientPrescriptionStatus } from './pharmacyService';
+import { PrescriptionDrugView, toPrescriptionDrugView } from './prescriptionService';
 
 type LabOrdersForRecord = NonNullable<Parameters<typeof buildVisitRecordDataFromEncounter>[0]['labOrders']>;
 
@@ -269,6 +271,18 @@ export interface OwnVisitHistoryEntry {
   prescription: string | null;
   /** Signed lab results, shown to the patient once the visit is checked out. */
   labResults: VisitLabResult[];
+  /** COMPLETE once front desk has checked the visit out; IN_PROGRESS until then. */
+  visitStatus: 'IN_PROGRESS' | 'COMPLETE';
+  checkedOutAt: Date | null;
+  /** The doctor who signed the consultation. */
+  doctorName: string | null;
+  /** Each medicine with dose, frequency and duration (visits since structured prescribing). */
+  prescriptionItems: PrescriptionDrugView[];
+  /** The doctor has signed a prescription: "Download prescription (PDF)" is offered. */
+  prescriptionDownloadable: boolean;
+  prescriptionRef: string | null;
+  /** The clinic's pharmacy: Sent to pharmacy -> Dispensed / Partly dispensed. Null if not sent. */
+  pharmacy: { status: PatientPrescriptionStatus; sentAt: Date; dispensedAt: Date | null; note: string | null } | null;
 }
 
 /**
@@ -289,19 +303,35 @@ export async function getOwnVisitHistory(patientId: string): Promise<OwnVisitHis
       clinic: { select: { name: true } },
       checkIn: { include: { department: { select: { name: true } } } },
       labOrders: visitRecordLabInclude({ patientView: true }),
+      consultedByStaff: { select: { name: true } },
+      prescriptionItems: { orderBy: { position: 'asc' } },
+      pharmacyOrder: { select: { status: true, sentAt: true, dispensedAt: true, pharmacyNote: true } },
     },
   });
 
-  return encounters.map((e) => ({
-    encounterId: e.id,
-    clinicName: e.clinic.name,
-    departmentName: e.checkIn.department.name,
-    visitedAt: e.createdAt,
-    diagnosis: e.diagnosis,
-    diagnosisCodes: parseDiagnosisCodes(e.diagnosisCodes),
-    prescription: e.prescription,
-    labResults: labResultsOf(e.labOrders),
-  }));
+  return encounters.map((e) => {
+    const pharmacyStatus = patientPrescriptionStatus(e.pharmacyOrder);
+    return {
+      encounterId: e.id,
+      clinicName: e.clinic.name,
+      departmentName: e.checkIn.department.name,
+      visitedAt: e.createdAt,
+      diagnosis: e.diagnosis,
+      diagnosisCodes: parseDiagnosisCodes(e.diagnosisCodes),
+      prescription: e.prescription,
+      labResults: labResultsOf(e.labOrders),
+      visitStatus: e.status === 'DONE' ? ('COMPLETE' as const) : ('IN_PROGRESS' as const),
+      checkedOutAt: e.checkedOutAt ?? null,
+      doctorName: e.consultedByStaff?.name ?? null,
+      prescriptionItems: (e.prescriptionItems ?? []).map(toPrescriptionDrugView),
+      prescriptionDownloadable: Boolean(e.consultedAt) && ((e.prescriptionItems?.length ?? 0) > 0 || Boolean(e.prescription?.trim())),
+      prescriptionRef: e.prescriptionRef ?? null,
+      pharmacy:
+        e.pharmacyOrder && pharmacyStatus
+          ? { status: pharmacyStatus, sentAt: e.pharmacyOrder.sentAt, dispensedAt: e.pharmacyOrder.dispensedAt, note: e.pharmacyOrder.pharmacyNote }
+          : null,
+    };
+  });
 }
 
 export interface ScopedHistoryEntry {

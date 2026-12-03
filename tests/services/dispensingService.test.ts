@@ -7,6 +7,7 @@ const item: Record<string, unknown> = {
 jest.mock('../../src/db/prisma', () => ({
   prisma: {
     encounter: { findFirst: jest.fn(async () => ({ id: 'enc-1' })) },
+    pharmacyOrder: { findUnique: jest.fn(async () => null) },
     prescriptionItem: {
       findMany: jest.fn(async () => [item]),
       findFirst: jest.fn(async ({ where }) => (where.id === 'rx-1' ? { ...item } : null)),

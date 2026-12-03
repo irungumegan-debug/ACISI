@@ -3,8 +3,12 @@ import { Pill } from 'lucide-react';
 import { api, ApiError, DispenseLine } from '../lib/api';
 import { Badge, btn, Card } from './ui';
 
-/** Checkout: for each prescribed medicine, record whether the clinic gave it (and how much) or the patient will buy it elsewhere. */
-export function Dispensing({ encounterId }: { encounterId: string }) {
+/**
+ * Checkout: for each prescribed medicine, record whether the clinic gave it
+ * (and how much) or the patient will buy it elsewhere. readOnly once the
+ * prescription went to the clinic's pharmacy: the pharmacy records it then.
+ */
+export function Dispensing({ encounterId, readOnly = false }: { encounterId: string; readOnly?: boolean }) {
   const [items, setItems] = useState<DispenseLine[] | null>(null);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -46,7 +50,9 @@ export function Dispensing({ encounterId }: { encounterId: string }) {
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {i.dispenseStatus && <Badge tone={i.dispenseStatus === 'DISPENSED' ? 'success' : 'neutral'}>{i.dispenseStatus === 'DISPENSED' ? 'Given' : 'Buying elsewhere'}</Badge>}
+              {i.dispenseStatus && <Badge tone={i.dispenseStatus === 'DISPENSED' ? 'success' : 'neutral'}>{i.dispenseStatus === 'DISPENSED' ? 'Given' : readOnly ? 'Not given' : 'Buying elsewhere'}</Badge>}
+              {!readOnly && (
+                <>
               <label className="sr-only" htmlFor={`qty-${i.id}`}>
                 Quantity given
               </label>
@@ -67,11 +73,16 @@ export function Dispensing({ encounterId }: { encounterId: string }) {
               <button type="button" className={btn.ghost} disabled={busy} onClick={() => void record(i, 'NOT_DISPENSED')}>
                 Buying elsewhere
               </button>
+                </>
+              )}
+              {readOnly && !i.dispenseStatus && <Badge tone="warning">With the pharmacy</Badge>}
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-ink-500">Leave the quantity empty to use the prescribed amount. Recording again corrects it.</p>
+      <p className="mt-2 text-xs text-ink-500">
+        {readOnly ? 'Sent to the clinic pharmacy: the pharmacy records what it gives.' : 'Leave the quantity empty to use the prescribed amount. Recording again corrects it.'}
+      </p>
       {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{error}</p>}
     </Card>
   );

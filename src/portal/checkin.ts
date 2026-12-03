@@ -18,6 +18,7 @@ import {
   preparePatientIdentity,
 } from '../services/patientIdentity';
 import { kenyaDayRange, kenyaToday } from '../utils/kenyaTime';
+import { loadPrescriptionDocument, renderPrescriptionPdf } from '../services/prescriptionDocument';
 import { errorSummary, logger } from '../utils/logger';
 
 export const portalCheckinRouter = Router();
@@ -337,6 +338,36 @@ portalRecordsRouter.get('/download-all', async (req, res) => {
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="ACISI-all-visits-${new Date().toISOString().slice(0, 10)}.pdf"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(pdf);
+});
+
+/**
+ * "Download prescription (PDF)": the visit's prescription with its
+ * reference number, to show at any pharmacy. Only the logged-in patient's
+ * own visits: the visit is looked up together with their patient ID, so
+ * another patient's visit ID answers 404, the same as one that doesn't
+ * exist. Audit-logged like the visit record download.
+ */
+portalRecordsRouter.get('/:encounterId/prescription.pdf', async (req, res) => {
+  const { patientId } = (req as unknown as AuthenticatedPatientRequest).patientSession;
+  const data = await loadPrescriptionDocument({ encounterId: req.params.encounterId as string, patientId });
+  if (!data) {
+    res.status(404).json({ error: 'Prescription not found' });
+    return;
+  }
+  const pdf = await renderPrescriptionPdf(data);
+  await recordAuditEvent({
+    actorType: 'PATIENT',
+    actorId: patientId,
+    action: 'PATIENT_SELF_DOWNLOADED_PRESCRIPTION',
+    entityType: 'Encounter',
+    entityId: req.params.encounterId as string,
+  });
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="ACISI-prescription-${data.prescriptionRef}.pdf"`,
     'Cache-Control': 'no-store',
   });
   res.send(pdf);

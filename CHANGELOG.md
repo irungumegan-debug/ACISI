@@ -3,6 +3,26 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-03: Pharmacy queue, prescription PDF, checkout shows on the patient's side
+
+Database: migration `20261203100000_pharmacy` (additive; undo in
+`prisma/rollback/20261203100000_pharmacy.down.sql`). New role value
+`PHARMACIST`, new table `pharmacy_orders`, new columns
+`clinics.pharmacyEnabled` / `pharmacyChangedAt` and
+`encounters.prescriptionRef`. The pharmacy note is encrypted at rest.
+
+| What | Who |
+|---|---|
+| **Fix:** checking a patient out now shows on their portal straight away. "My visit today" says "Visit complete" (until midnight) instead of vanishing; "My records" reloads when the visit changes, when the page comes back into view and every 30 s, and each visit shows "Visit in progress" / "Visit complete", the doctor, each medicine with dose, frequency and duration, and lab results. | Patients |
+| Clinic admin can switch on **Settings → Pharmacy**. Off (default): checkout is unchanged. | Clinic admins |
+| On: at checkout, front desk clicks **Send to pharmacy** (once the doctor has signed). The prescription goes to the **Pharmacy queue**. Front-desk dispensing buttons then step aside: the pharmacy records what it gives. | Front desk |
+| New **Pharmacist** login, signed up with the clinic's invite code, like Lab technician. Sees only the pharmacy queue: patient name, ACISI ID, doctor, date, each medicine, status. **Mark as dispensed**, or **Partly dispensed** with the medicines not given and a note. Who and when is recorded. Never diagnoses, history, phone numbers or bills. Not on USSD. | Pharmacists |
+| Patient's records show **Sent to pharmacy → Dispensed / Partly dispensed** (with the pharmacy's note). | Patients |
+| **Download prescription (PDF)** for each prescription: ACISI logo and "Healthcare, within reach.", clinic, doctor, date, patient and ACISI ID, each medicine, and a reference (e.g. `RX-7F2K-9QMH`). Only the logged-in patient's own visits (another ID answers 404). | Patients |
+| **Verify a prescription** by reference (Patients page, Pharmacy queue): only prescriptions issued by the same clinic. Front desk and pharmacy can also download a visit's prescription PDF. | Front desk, pharmacists |
+| New audit actions (IDs only): `PHARMACY_ENABLED/DISABLED`, `PRESCRIPTION_SENT_TO_PHARMACY`, `PHARMACY_ORDER_OPENED`, `PHARMACY_ORDER_DISPENSED`, `PHARMACY_ORDER_PARTLY_DISPENSED`, `PRESCRIPTION_VERIFIED`, `PRESCRIPTION_VERIFY_NOT_FOUND`, `PRESCRIPTION_PDF_DOWNLOADED`, `PATIENT_SELF_DOWNLOADED_PRESCRIPTION`. | – |
+| Lab, check-in, check-in fee and record sharing unchanged. | – |
+
 ## 2026-12-01: Remote check-in is free (no ACISI check-in fee for now)
 
 No database change. Owner's decision: patients check in remotely at any

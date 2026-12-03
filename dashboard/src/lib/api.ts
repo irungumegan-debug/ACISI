@@ -237,6 +237,69 @@ export interface LabOrderDetailForLab extends LabOrderView {
   sex: string;
 }
 
+export type PharmacyOrderStatus = 'SENT' | 'DISPENSED' | 'PARTLY_DISPENSED';
+
+export interface PrescriptionDrug {
+  id: string;
+  drugName: string;
+  dose: string;
+  route: string;
+  frequency: string;
+  duration: string | null;
+  quantity: string | null;
+  instructions: string | null;
+  text: string;
+  dispenseStatus: string | null;
+}
+
+export interface PharmacyOrderStatusView {
+  id: string;
+  status: PharmacyOrderStatus;
+  sentAt: string;
+  sentByName: string;
+  dispensedAt: string | null;
+  dispensedByName: string | null;
+  note: string | null;
+}
+
+export interface CheckoutPharmacyView {
+  pharmacyEnabled: boolean;
+  hasPrescription: boolean;
+  order: PharmacyOrderStatusView | null;
+}
+
+export interface PharmacyQueueItem {
+  orderId: string;
+  status: PharmacyOrderStatus;
+  sentAt: string;
+  patientName: string;
+  patientCode: string;
+  doctorName: string | null;
+  prescribedAt: string;
+  drugNames: string[];
+  dispensedAt: string | null;
+}
+
+export interface PharmacyOrderDetail extends PharmacyOrderStatusView {
+  patientName: string;
+  patientCode: string;
+  doctorName: string | null;
+  prescribedAt: string;
+  prescriptionRef: string | null;
+  drugs: PrescriptionDrug[];
+}
+
+export interface VerifiedPrescription {
+  prescriptionRef: string;
+  clinicName: string;
+  patientName: string;
+  patientCode: string;
+  doctorName: string | null;
+  prescribedAt: string;
+  drugs: PrescriptionDrug[];
+  pharmacy: PharmacyOrderStatusView | null;
+}
+
 export interface LabQueueItem {
   labOrderId: string;
   status: LabOrderStatus;
@@ -1390,6 +1453,43 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     });
+  },
+
+  // --- Pharmacy ---
+  getPharmacyQueue() {
+    return request<{ waiting: PharmacyQueueItem[]; done: PharmacyQueueItem[] }>('/pharmacy/queue');
+  },
+
+  openPharmacyOrder(orderId: string) {
+    return request<PharmacyOrderDetail>(`/pharmacy/orders/${encodeURIComponent(orderId)}`);
+  },
+
+  completePharmacyOrder(orderId: string, body: { outcome: 'DISPENSED' | 'PARTLY_DISPENSED'; notGivenItemIds?: string[]; note?: string | null }) {
+    return request<PharmacyOrderDetail>(`/pharmacy/orders/${encodeURIComponent(orderId)}/complete`, { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  getPharmacySetting() {
+    return request<{ enabled: boolean; pharmacistCount: number }>('/pharmacy-setting');
+  },
+
+  setPharmacyEnabled(enabled: boolean) {
+    return request<{ enabled: boolean; pharmacistCount: number }>('/pharmacy-setting', { method: 'PUT', body: JSON.stringify({ enabled }) });
+  },
+
+  getCheckoutPharmacy(encounterId: string) {
+    return request<CheckoutPharmacyView>(`/prescriptions/encounters/${encodeURIComponent(encounterId)}/pharmacy`);
+  },
+
+  sendToPharmacy(encounterId: string) {
+    return request<CheckoutPharmacyView>(`/prescriptions/encounters/${encodeURIComponent(encounterId)}/send-to-pharmacy`, { method: 'POST' });
+  },
+
+  verifyPrescription(ref: string) {
+    return request<VerifiedPrescription>(`/prescriptions/verify?ref=${encodeURIComponent(ref)}`);
+  },
+
+  prescriptionPdfUrl(encounterId: string) {
+    return `/api/staff/prescriptions/encounters/${encodeURIComponent(encounterId)}/pdf`;
   },
 
   getLabQueue() {

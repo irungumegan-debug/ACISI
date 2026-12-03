@@ -124,6 +124,10 @@ const STATUS: Record<string, { label: string; tone: Tone; icon: LucideIcon }> = 
   RESULTS_READY: { label: 'Results ready', tone: 'success', icon: CheckCircle2 },
   READY_FOR_CHECKOUT: { label: 'Ready for checkout', tone: 'blue', icon: Wallet },
   DONE: { label: 'Done', tone: 'success', icon: CheckCircle2 },
+  // pharmacy order
+  SENT: { label: 'Sent to pharmacy', tone: 'warning', icon: Hourglass },
+  DISPENSED: { label: 'Dispensed', tone: 'success', icon: CheckCircle2 },
+  PARTLY_DISPENSED: { label: 'Partly dispensed', tone: 'warning', icon: CircleDashed },
   // bill
   PAID: { label: 'Paid', tone: 'success', icon: CheckCircle2 },
   PARTLY_PAID: { label: 'Partly paid', tone: 'warning', icon: CircleDashed },
