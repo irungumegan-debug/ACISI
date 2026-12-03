@@ -87,9 +87,11 @@ USSD-first clinic management platform for small clinics in Kenya. See
   pharmacy" at checkout → pharmacy queue → dispensed / partly dispensed
   (`src/services/pharmacyService.ts`). Patient's "Download prescription
   (PDF)" with a reference `RX-XXXX-XXXX` the issuing clinic can verify
-  (`src/services/prescriptionDocument.ts`). Not yet in the DPIA, Privacy
-  Notice, ODPC record or DHA answers (new pharmacist role and data flow):
-  owner to decide before switching on for a clinic.
+  (`src/services/prescriptionDocument.ts`). DPIA v1.8 (3 Dec 2026) covers
+  it (pharmacist role, R14/R15, actions A10-A12; DPO still to sign). Not
+  yet in the Privacy Notice, ODPC record or DHA answers. Don't switch it on
+  for a clinic until A10 (staff guidance on reference checks) and A11
+  (Privacy Notice + ODPC record) are done.
 - **Ideas for later (owner, 1 Dec 2026), not started:**
   - SHA claims: no more work until DHA replies (see the SHA item below).
   - Record transfer to non-ACISI clinics: an add-on so a patient's record
