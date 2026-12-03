@@ -153,6 +153,7 @@ const QUEUE_FILTER = {
   status: { in: ['WAITING', 'IN_CONSULTATION'] },
   checkIn: { departmentId: { in: ['dept-1'] } },
   OR: [{ assignedDoctorId: 'doc-1' }, { assignedDoctorId: null }],
+  patient: { deletedAt: null },
 };
 
 describe('doctors are limited to their own queue by the SERVER (C1)', () => {

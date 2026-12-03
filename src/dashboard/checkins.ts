@@ -47,6 +47,8 @@ checkinsRouter.get('/today', async (req, res) => {
       clinicId,
       createdAt: { gte: startOfToday },
       status: { in: ['PENDING_PAYMENT', 'PAID', 'FAILED', 'NEEDS_REVIEW', 'NO_FEE'] },
+      // A deleted patient's visits are kept (anonymised) but never queued.
+      patient: { deletedAt: null },
     },
     orderBy: { createdAt: 'desc' },
     include: {

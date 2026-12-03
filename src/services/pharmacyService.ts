@@ -160,7 +160,7 @@ export async function getCheckoutPharmacy(encounterId: string, clinicId: string)
 export async function sendToPharmacy(input: { encounterId: string; clinicId: string; staffId: string }): Promise<CheckoutPharmacyView> {
   if (!(await isPharmacyEnabled(input.clinicId))) throw new PharmacyError('Your clinic has no pharmacy set up in ACISI', 409);
   const encounter = await prisma.encounter.findFirst({
-    where: { id: input.encounterId, clinicId: input.clinicId },
+    where: { id: input.encounterId, clinicId: input.clinicId, patient: { deletedAt: null } },
     select: { id: true, status: true, checkInId: true, patientId: true, pharmacyOrder: { select: { id: true } }, _count: { select: { prescriptionItems: true } } },
   });
   if (!encounter) throw new PharmacyError('Visit not found', 404);
@@ -226,9 +226,10 @@ const queueInclude = {
  */
 export async function getPharmacyQueue(clinicId: string, now: Date = new Date()): Promise<{ waiting: PharmacyQueueItem[]; done: PharmacyQueueItem[] }> {
   const [waiting, done] = await Promise.all([
-    prisma.pharmacyOrder.findMany({ where: { clinicId, status: 'SENT' }, orderBy: { sentAt: 'asc' }, include: queueInclude }),
+    // A deleted patient's prescriptions stay on record but leave the queue.
+    prisma.pharmacyOrder.findMany({ where: { clinicId, status: 'SENT', encounter: { patient: { deletedAt: null } } }, orderBy: { sentAt: 'asc' }, include: queueInclude }),
     prisma.pharmacyOrder.findMany({
-      where: { clinicId, status: { not: 'SENT' }, dispensedAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+      where: { clinicId, status: { not: 'SENT' }, encounter: { patient: { deletedAt: null } }, dispensedAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
       orderBy: { dispensedAt: 'desc' },
       take: 50,
       include: queueInclude,
@@ -276,7 +277,7 @@ const detailInclude = {
 type OrderDetail = Prisma.PharmacyOrderGetPayload<{ include: typeof detailInclude }>;
 
 async function findOrder(orderId: string, clinicId: string): Promise<OrderDetail> {
-  const order = await prisma.pharmacyOrder.findFirst({ where: { id: orderId, clinicId }, include: detailInclude });
+  const order = await prisma.pharmacyOrder.findFirst({ where: { id: orderId, clinicId, encounter: { patient: { deletedAt: null } } }, include: detailInclude });
   if (!order) throw new PharmacyError('Prescription not found', 404);
   return order;
 }

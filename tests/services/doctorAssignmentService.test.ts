@@ -122,7 +122,7 @@ describe('assignDoctorForCheckIn', () => {
 
     expect(mockFindManyEncounters).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { assignedDoctorId: { in: ['doc-1', 'doc-2'] }, status: { in: ['WAITING', 'IN_CONSULTATION'] } },
+        where: { assignedDoctorId: { in: ['doc-1', 'doc-2'] }, status: { in: ['WAITING', 'IN_CONSULTATION'] }, patient: { deletedAt: null } },
       }),
     );
   });

@@ -6,6 +6,7 @@ import { CONSENT_VERSION } from '../config/constants';
 import { recordAuditEvent } from './auditService';
 import { revokeSessionsFor } from './sessionRevocation';
 import { removeStoredFile } from './fileStorageService';
+import { publishQueueChanged } from './realtimeEvents';
 
 export class PatientNotFoundError extends Error {
   constructor() {
@@ -121,12 +122,22 @@ export async function deletePatientAccount(patientId: string, actor: PatientDele
       });
     }
 
-    return { phoneNumber: patient.phoneNumber, ownFiles };
+    // Visits still open somewhere (front desk, doctor, lab or pharmacy):
+    // they stay on record but leave every queue (each queue query skips
+    // deleted patients), so those clinics' screens are told to refresh.
+    const openVisits = await tx.checkIn.findMany({
+      where: { patientId, OR: [{ encounter: null }, { encounter: { status: { not: 'DONE' } } }, { encounter: { pharmacyOrder: { status: 'SENT' } } }] },
+      select: { id: true, clinicId: true },
+    });
+
+    return { phoneNumber: patient.phoneNumber, ownFiles, openVisits };
   });
 
   for (const f of original.ownFiles) await removeStoredFile(f.storageName);
 
   await revokeSessionsFor(`patient:${patientId}`);
+
+  for (const v of original.openVisits) publishQueueChanged({ checkInId: v.id, clinicId: v.clinicId });
 
   await recordAuditEvent({
     actorType: actor.type,

@@ -143,6 +143,12 @@ describe('GET /checkins/today', () => {
     expect(mockFindManyCheckIns.mock.calls[1][0].where).not.toHaveProperty('departmentId');
   });
 
+  it('never lists a deleted patient', async () => {
+    mockFindManyCheckIns.mockResolvedValueOnce([]);
+    await withCookie(request(buildApp()).get('/checkins/today'));
+    expect(mockFindManyCheckIns.mock.calls[0][0].where.patient).toEqual({ deletedAt: null });
+  });
+
   it('skips the extra lookup when nothing failed', async () => {
     mockFindManyCheckIns.mockResolvedValueOnce([row('ci-paid', 'p-1', 'PAID')]);
     await withCookie(request(buildApp()).get('/checkins/today'));

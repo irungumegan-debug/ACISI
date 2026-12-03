@@ -49,7 +49,7 @@ export async function assignDoctorForCheckIn(clinicId: string, departmentId: str
 
   const doctorIds = doctors.map((d) => d.id);
   const activeEncounters = await prisma.encounter.findMany({
-    where: { assignedDoctorId: { in: doctorIds }, status: { in: ['WAITING', 'IN_CONSULTATION'] } },
+    where: { assignedDoctorId: { in: doctorIds }, status: { in: ['WAITING', 'IN_CONSULTATION'] }, patient: { deletedAt: null } },
     select: { assignedDoctorId: true, status: true },
   });
 
