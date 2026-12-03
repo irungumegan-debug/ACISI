@@ -89,7 +89,8 @@ USSD-first clinic management platform for small clinics in Kenya. See
   (PDF)" with a reference `RX-XXXX-XXXX` the issuing clinic can verify
   (`src/services/prescriptionDocument.ts`). DPIA v1.8 (3 Dec 2026) covers
   it (pharmacist role, R14/R15, actions A10-A12; DPO still to sign). Not
-  yet in the Privacy Notice, ODPC record or DHA answers. Don't switch it on
+  yet in the Privacy Notice or ODPC record. The submitted DHA answers stay
+  as submitted (re-upload only if DHA asks). Don't switch it on
   for a clinic until A10 (staff guidance on reference checks) and A11
   (Privacy Notice + ODPC record) are done.
 - **Ideas for later (owner, 1 Dec 2026), not started:**
@@ -143,6 +144,10 @@ USSD-first clinic management platform for small clinics in Kenya. See
   After every test, deploy-relevant change or DHA contact: add a dated line
   to the log and update the affected document there. Never leave a blank
   field in a DHA document: write the result, or "Test needed" plus the test.
+  Submitted documents can't be withdrawn (owner, 3 Dec 2026): the 24 Nov
+  submission stays as it is. Later changes (e.g. DPIA v1.8, pharmacy) go
+  into the working copies and the log only; re-upload to DHA only when DHA
+  asks for it. Never suggest withdrawing or resubmitting on our own.
   24 Nov 12:47 EAT: owner ran acisi-dr-tests.sh, all PASS (encryption verify,
   settings restore, file restore with 0 files as none uploaded yet, SC-02 back
   in 13 s); recorded in the log, Backup Policy and DR Test Report. Old copies
