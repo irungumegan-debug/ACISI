@@ -5,7 +5,8 @@ import { PaymentSettingsSection } from '../components/PaymentSettingsSection';
 import { SurveillanceEmailSection } from '../components/SurveillanceEmailSection';
 import { DepartmentsSection } from '../components/DepartmentsSection';
 import { LabTestsSection } from '../components/LabTestsSection';
-import { Building2, FlaskConical, KeyRound, RefreshCw, ShieldCheck, UsersRound, Wallet } from 'lucide-react';
+import { PharmacySettingSection } from '../components/Pharmacy';
+import { Building2, FlaskConical, KeyRound, Pill, RefreshCw, ShieldCheck, UsersRound, Wallet } from 'lucide-react';
 import { Avatar, Badge, Card, EmptyState, SkeletonList, Tone } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,7 +24,7 @@ const PRESENCE_TONE: Record<DoctorPresenceStatus, Tone> = {
   NOT_IN_YET: 'neutral',
 };
 
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Clinic admin', RECEPTIONIST: 'Front desk', CLINICIAN: 'Clinician', DOCTOR: 'Doctor', LAB_TECHNICIAN: 'Lab technician' };
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Clinic admin', RECEPTIONIST: 'Front desk', CLINICIAN: 'Clinician', DOCTOR: 'Doctor', LAB_TECHNICIAN: 'Lab technician', PHARMACIST: 'Pharmacist' };
 const smallBtn =
   'min-h-9 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-navy-900 transition hover:border-gold-500 disabled:opacity-50';
 
@@ -255,6 +256,13 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
             The tests your lab offers and their prices. Doctors choose from this list, and the tests are added to the patient&apos;s bill at checkout.
           </p>
           <LabTestsSection />
+        </Card>
+
+        <Card title="Pharmacy" icon={Pill}>
+          <p className="mb-5 text-sm text-ink-500">
+            Turn on if your clinic has its own pharmacy. Front desk can then send the doctor&apos;s prescription to the pharmacy queue at checkout. Off: checkout works as before.
+          </p>
+          <PharmacySettingSection />
         </Card>
 
         <Card title="Payments" icon={Wallet}>

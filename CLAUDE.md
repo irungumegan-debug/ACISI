@@ -80,6 +80,16 @@ USSD-first clinic management platform for small clinics in Kenya. See
   assessment, no critical findings; reports DHA-PTR / DHA-VAR-ACISI-2026-001
   (not in the repo; evidence zip in Drive "02 Test and DR records").
 
+- **Pharmacy (built 3 Dec 2026, on branch until deployed):** follows the lab
+  pattern: `PHARMACIST` staff role (invite-code signup, like
+  `LAB_TECHNICIAN`), per-clinic switch `Clinic.pharmacyEnabled` (Settings →
+  Pharmacy, off by default; off = checkout unchanged). Front desk "Send to
+  pharmacy" at checkout → pharmacy queue → dispensed / partly dispensed
+  (`src/services/pharmacyService.ts`). Patient's "Download prescription
+  (PDF)" with a reference `RX-XXXX-XXXX` the issuing clinic can verify
+  (`src/services/prescriptionDocument.ts`). Not yet in the DPIA, Privacy
+  Notice, ODPC record or DHA answers (new pharmacist role and data flow):
+  owner to decide before switching on for a clinic.
 - **Ideas for later (owner, 1 Dec 2026), not started:**
   - SHA claims: no more work until DHA replies (see the SHA item below).
   - Record transfer to non-ACISI clinics: an add-on so a patient's record

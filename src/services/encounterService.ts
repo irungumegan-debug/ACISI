@@ -30,6 +30,8 @@ import { emailConfigured } from '../config/email';
 import { enqueueHieShrSend, enqueueVisitSummaryEmail } from '../jobs/queue';
 import { logger } from '../utils/logger';
 import { sendCheckoutSms } from './checkoutSmsService';
+import { generatePrescriptionRef } from '../utils/idCodes';
+import { publishQueueChanged } from './realtimeEvents';
 
 export type CheckoutDeliveryMethod = 'sms' | 'sms_and_email';
 
@@ -264,6 +266,8 @@ export async function submitConsultation(input: SubmitConsultationInput): Promis
         diagnosisCodes: JSON.stringify(input.diagnosisCodes),
         prescription: formatPrescriptionText(input.prescriptionItems, input.prescriptionAdvice),
         carePlan: input.carePlan?.trim() || null,
+        // Printed on the patient's prescription PDF so this clinic can verify it.
+        ...(input.prescriptionItems.length > 0 && !encounter.prescriptionRef ? { prescriptionRef: generatePrescriptionRef() } : {}),
         consultedByStaffId: input.staffId,
         consultedAt,
       },
@@ -354,6 +358,9 @@ export async function checkoutEncounter(
     entityId: encounter.id,
     metadata: { deliveryMethod },
   });
+  // Every other screen at the clinic (queue, pharmacy) refreshes now, like
+  // every other visit change does.
+  publishQueueChanged({ checkInId: encounter.checkInId, clinicId });
 
   // National Shared Health Record: only if the patient consented for this
   // visit; queued (with retries) and never blocks or undoes the checkout.

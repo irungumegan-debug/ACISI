@@ -29,10 +29,12 @@ export interface VisitToday {
   clinicName: string;
   departmentName: string;
   checkedInAt: string;
-  stage: 'WAITING' | 'BACK_FROM_LAB' | 'WITH_DOCTOR' | 'AT_LAB' | 'READY_FOR_CHECKOUT';
+  stage: 'WAITING' | 'BACK_FROM_LAB' | 'WITH_DOCTOR' | 'AT_LAB' | 'READY_FOR_CHECKOUT' | 'COMPLETE';
   /** 1 = next; only while waiting. */
   queuePosition: number | null;
   feePending: boolean;
+  /** When front desk checked the visit out (stage COMPLETE only). */
+  checkedOutAt?: string | null;
 }
 
 export interface ClinicListItem {
@@ -97,7 +99,7 @@ export interface FeeStatus {
 export interface StaffSessionSummary {
   staffName: string;
   clinicName: string;
-  role: 'RECEPTIONIST' | 'CLINICIAN' | 'DOCTOR' | 'ADMIN' | 'LAB_TECHNICIAN';
+  role: 'RECEPTIONIST' | 'CLINICIAN' | 'DOCTOR' | 'ADMIN' | 'LAB_TECHNICIAN' | 'PHARMACIST';
 }
 
 export interface SmsPreference {
@@ -199,7 +201,7 @@ export const api = {
     phoneNumber: string;
     inviteCode: string;
     pin: string;
-    role: 'RECEPTIONIST' | 'DOCTOR' | 'LAB_TECHNICIAN';
+    role: 'RECEPTIONIST' | 'DOCTOR' | 'LAB_TECHNICIAN' | 'PHARMACIST';
     departmentId?: string;
     email?: string;
     /** Required by the server. */
@@ -420,6 +422,10 @@ export const api = {
     return `/api/patients/records/${encodeURIComponent(encounterId)}/download`;
   },
 
+  prescriptionPdfUrl(encounterId: string) {
+    return `/api/patients/records/${encodeURIComponent(encounterId)}/prescription.pdf`;
+  },
+
   allRecordsDownloadUrl() {
     return '/api/patients/records/download-all';
   },
@@ -442,4 +448,25 @@ export interface VisitHistoryEntry {
     flag: 'NORMAL' | 'ABNORMAL' | 'CRITICAL' | null;
     comment: string | null;
   }[];
+  /** COMPLETE once front desk has checked the visit out. */
+  visitStatus?: 'IN_PROGRESS' | 'COMPLETE';
+  checkedOutAt?: string | null;
+  doctorName?: string | null;
+  prescriptionItems?: PrescriptionDrug[];
+  prescriptionDownloadable?: boolean;
+  prescriptionRef?: string | null;
+  pharmacy?: { status: 'SENT_TO_PHARMACY' | 'DISPENSED' | 'PARTLY_DISPENSED'; sentAt: string; dispensedAt: string | null; note: string | null } | null;
+}
+
+export interface PrescriptionDrug {
+  id: string;
+  drugName: string;
+  dose: string;
+  route: string;
+  frequency: string;
+  duration: string | null;
+  quantity: string | null;
+  instructions: string | null;
+  text: string;
+  dispenseStatus: string | null;
 }

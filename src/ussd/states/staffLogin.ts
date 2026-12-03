@@ -21,6 +21,10 @@ export const staffEnterCode: UssdStateHandler = async (session, input) => {
   if (staff.role === 'LAB_TECHNICIAN') {
     return { response: 'END Lab technicians use the ACISI console, not USSD.', continueSession: false };
   }
+  // Same for the pharmacy: pharmacists only work the pharmacy queue on the console.
+  if (staff.role === 'PHARMACIST') {
+    return { response: 'END Pharmacists use the ACISI console, not USSD.', continueSession: false };
+  }
 
   session.data.pendingStaffCode = staffCode;
   return { response: 'CON Enter your PIN:', continueSession: true, nextState: 'STAFF_ENTER_PIN' };

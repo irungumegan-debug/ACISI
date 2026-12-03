@@ -123,12 +123,53 @@ describe('getOwnVisitHistory', () => {
         diagnosisCodes: [{ code: '1E32', title: 'Influenza, virus not identified' }],
         prescription: 'Paracetamol',
         labResults: [],
+        visitStatus: 'IN_PROGRESS',
+        checkedOutAt: null,
+        doctorName: null,
+        prescriptionItems: [],
+        prescriptionDownloadable: false,
+        prescriptionRef: null,
+        pharmacy: null,
       },
     ]);
     expect(mockFindFirstConsent).not.toHaveBeenCalled(); // this is the patient's own data — no consent gate applies
     expect(mockFindManyEncounters).toHaveBeenCalledWith(expect.objectContaining({ where: { patientId: 'patient-1' } }));
     // C16: every visit, not only the latest 5.
     expect(mockFindManyEncounters.mock.calls[0][0].take).toBeUndefined();
+  });
+
+  it('a checked-out visit reads COMPLETE, with the doctor, each medicine, the PDF and the pharmacy status', async () => {
+    const checkedOutAt = new Date('2026-12-03T09:00:00Z');
+    mockFindManyEncounters.mockResolvedValue([
+      {
+        id: 'enc-2',
+        clinicId: 'clinic-A',
+        status: 'DONE',
+        createdAt: new Date('2026-12-03T07:00:00Z'),
+        consultedAt: new Date('2026-12-03T08:00:00Z'),
+        checkedOutAt,
+        prescriptionRef: 'RX-ABCD-EFGH',
+        diagnosis: null,
+        prescription: 'Amoxicillin ...',
+        clinic: { name: 'Sunrise Family Clinic' },
+        checkIn: { department: { name: 'General' } },
+        consultedByStaff: { name: 'Dr Achieng' },
+        prescriptionItems: [
+          { id: 'rx-1', drugName: 'Amoxicillin 500 mg Oral Capsule', doseValue: 1, doseUnit: 'UM10032', route: 'RT10025', frequency: 'TDS', durationDays: 5, quantity: 15, quantityUnit: 'UM10032', instructionCodes: null, instructions: null, dispenseStatus: 'NOT_DISPENSED' },
+        ],
+        pharmacyOrder: { status: 'PARTLY_DISPENSED', sentAt: checkedOutAt, dispensedAt: checkedOutAt, pharmacyNote: 'Amoxicillin out of stock' },
+      },
+    ]);
+    const [v] = await getOwnVisitHistory('patient-1');
+    expect(v).toMatchObject({
+      visitStatus: 'COMPLETE',
+      checkedOutAt,
+      doctorName: 'Dr Achieng',
+      prescriptionDownloadable: true,
+      prescriptionRef: 'RX-ABCD-EFGH',
+      prescriptionItems: [{ drugName: 'Amoxicillin 500 mg Oral Capsule', dose: '1 capsule', frequency: '3 times a day', duration: '5 days', dispenseStatus: 'NOT_DISPENSED' }],
+      pharmacy: { status: 'PARTLY_DISPENSED', note: 'Amoxicillin out of stock' },
+    });
   });
 
   it('reports diagnosis/prescription as null when not yet recorded, rather than throwing', async () => {

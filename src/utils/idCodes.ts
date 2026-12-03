@@ -60,3 +60,15 @@ export function generateTemporaryPin(): string {
 export function generateUssdCode(): string {
   return String(crypto.randomInt(100, 1000));
 }
+
+/** Prescription reference printed on the patient's prescription PDF, e.g. "RX-7F2K-9QMH" (31^8 ≈ 850 billion). */
+export function generatePrescriptionRef(): string {
+  return `RX-${randomCode(4)}-${randomCode(4)}`;
+}
+
+/** "rx 7f2k9qmh", "RX-7F2K-9QMH " -> "RX-7F2K-9QMH"; null if it can't be one. */
+export function normalisePrescriptionRef(raw: string): string | null {
+  const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^RX/, '');
+  if (!/^[A-Z0-9]{8}$/.test(s)) return null;
+  return `RX-${s.slice(0, 4)}-${s.slice(4)}`;
+}

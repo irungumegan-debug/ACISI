@@ -59,6 +59,9 @@ export async function recordDispensing(input: {
 }): Promise<DispenseLine[]> {
   const item = await prisma.prescriptionItem.findFirst({ where: { id: input.itemId, encounterId: input.encounterId, encounter: { clinicId: input.clinicId } } });
   if (!item) throw new DispensingError('Medicine not found on this visit', 404);
+  // Sent to the clinic's pharmacy: the pharmacy records what it gave (pharmacyService).
+  const sent = await prisma.pharmacyOrder.findUnique({ where: { encounterId: input.encounterId }, select: { id: true } });
+  if (sent) throw new DispensingError('This prescription was sent to the pharmacy: the pharmacy records what was given', 409);
   let quantity: number | null = null;
   if (input.status === 'DISPENSED') {
     quantity = input.quantity ?? item.quantity ?? null;

@@ -28,7 +28,7 @@ export async function generateUniqueStaffCode(db: Db = prisma): Promise<string> 
   throw new Error('Could not generate a unique staff code after several attempts');
 }
 
-const SIGNUP_ROLES: StaffRole[] = ['RECEPTIONIST', 'CLINICIAN', 'DOCTOR', 'LAB_TECHNICIAN'];
+const SIGNUP_ROLES: StaffRole[] = ['RECEPTIONIST', 'CLINICIAN', 'DOCTOR', 'LAB_TECHNICIAN', 'PHARMACIST'];
 
 interface RegisterStaffInput {
   name: string;
@@ -514,7 +514,7 @@ export async function makeStaffAdmin(input: { clinicId: string; staffId: string;
   if (!staff.isActive) throw new StaffDeactivationError('This account is deactivated, so it can\'t be made an admin.');
   if (staff.role === 'DOCTOR') {
     throw new StaffDeactivationError(
-      "A doctor can't also be the clinic admin (an account has one role, and they would stop seeing patients). Choose a front desk, clinician or lab staff member.",
+      "A doctor can't also be the clinic admin (an account has one role, and they would stop seeing patients). Choose a front desk, clinician, lab or pharmacy staff member.",
     );
   }
 

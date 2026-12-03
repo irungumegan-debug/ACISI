@@ -24,6 +24,7 @@ const ROLE_LABEL: Record<string, string> = {
   RECEPTIONIST: 'Receptionist',
   ADMIN: 'Clinic Administrator',
   LAB_TECHNICIAN: 'Lab Technician',
+  PHARMACIST: 'Pharmacist',
 };
 
 type Step = 'edit' | 'sign';

@@ -66,7 +66,17 @@ describe('my visit today', () => {
       ['AT_LAB', null, false],
       ['READY_FOR_CHECKOUT', null, true],
     ]);
-    expect(findMany.mock.lastCall[0].where).toMatchObject({ patientId: 'p1', status: { in: ['WAITING', 'IN_CONSULTATION', 'AWAITING_LAB', 'READY_FOR_CHECKOUT'] } });
+    expect(findMany.mock.lastCall[0].where).toMatchObject({ patientId: 'p1', OR: [{ status: { in: ['WAITING', 'IN_CONSULTATION', 'AWAITING_LAB', 'READY_FOR_CHECKOUT'] } }, { status: 'DONE' }] });
+  });
+
+  it('a visit front desk checked out today stays on the card as COMPLETE (it used to vanish)', async () => {
+    const now = new Date('2026-12-03T12:00:00Z'); // 15:00 in Nairobi
+    const checkedOutAt = new Date('2026-12-03T11:55:00Z');
+    findMany.mockResolvedValue([{ ...base, status: 'DONE', checkedOutAt, checkIn: { ...base.checkIn, status: 'PENDING_PAYMENT' } }]);
+    const [v] = await getVisitsToday('p1', now);
+    expect(v).toMatchObject({ stage: 'COMPLETE', queuePosition: null, feePending: false, checkedOutAt });
+    // Only visits checked out since midnight Nairobi time (21:00 UTC the day before).
+    expect(findMany.mock.lastCall[0].where.OR[1]).toEqual({ status: 'DONE', checkedOutAt: { gte: new Date('2026-12-02T21:00:00Z') } });
   });
 });
 
