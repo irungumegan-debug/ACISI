@@ -142,7 +142,7 @@ describe('lab signs the results', () => {
   it('only finds open orders at the lab technician’s own clinic', async () => {
     db.labOrder!.findFirst!.mockResolvedValue(null);
     await expect(completeLabOrder({ labOrderId: 'order-9', clinicId: 'clinic-1', staffId: 'lab-1', pin: '1' })).rejects.toMatchObject({ status: 404 });
-    expect(db.labOrder!.findFirst!.mock.calls[0][0].where).toEqual({ id: 'order-9', clinicId: 'clinic-1', status: { in: ['REQUESTED', 'IN_PROGRESS'] } });
+    expect(db.labOrder!.findFirst!.mock.calls[0][0].where).toEqual({ id: 'order-9', clinicId: 'clinic-1', status: { in: ['REQUESTED', 'IN_PROGRESS'] }, encounter: { patient: { deletedAt: null } } });
   });
 
   it('wrong PIN: nothing changes and no SMS', async () => {
@@ -198,7 +198,8 @@ describe('what the lab sees', () => {
     db.labOrder!.findMany!.mockResolvedValue([]);
     await getLabQueue('clinic-1');
     const args = db.labOrder!.findMany!.mock.calls[0][0];
-    expect(args.where).toEqual({ clinicId: 'clinic-1', status: { in: ['REQUESTED', 'IN_PROGRESS'] } });
+    // A deleted patient's requests leave the queue.
+    expect(args.where).toEqual({ clinicId: 'clinic-1', status: { in: ['REQUESTED', 'IN_PROGRESS'] }, encounter: { patient: { deletedAt: null } } });
     const patientSelect = args.include.encounter.select.patient.select;
     expect(Object.keys(patientSelect).sort()).toEqual(['dateOfBirth', 'firstName', 'lastName', 'patientCode', 'sex']);
     expect(JSON.stringify(args)).not.toMatch(/diagnosis|prescription|phoneNumber/);

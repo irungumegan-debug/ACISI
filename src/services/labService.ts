@@ -339,7 +339,8 @@ export interface LabQueueItem {
 /** The clinic's open lab orders, oldest first. Only what the lab needs: no phone, no diagnosis. */
 export async function getLabQueue(clinicId: string): Promise<LabQueueItem[]> {
   const orders = await prisma.labOrder.findMany({
-    where: { clinicId, status: { in: OPEN_STATUSES } },
+    // A deleted patient's lab requests stay on record but leave the queue.
+    where: { clinicId, status: { in: OPEN_STATUSES }, encounter: { patient: { deletedAt: null } } },
     orderBy: { requestedAt: 'asc' },
     include: {
       items: { orderBy: { position: 'asc' }, select: { testName: true } },
@@ -370,7 +371,7 @@ export interface LabOrderDetailForLab extends LabOrderView {
 
 async function findOpenOrder(labOrderId: string, clinicId: string) {
   const order = await prisma.labOrder.findFirst({
-    where: { id: labOrderId, clinicId, status: { in: OPEN_STATUSES } },
+    where: { id: labOrderId, clinicId, status: { in: OPEN_STATUSES }, encounter: { patient: { deletedAt: null } } },
     include: { ...orderInclude, encounter: { select: { patientId: true, patient: { select: { firstName: true, lastName: true, patientCode: true, dateOfBirth: true, sex: true } } } } },
   });
   if (!order) throw new LabError('Lab request not found, or its results are already done', 404);

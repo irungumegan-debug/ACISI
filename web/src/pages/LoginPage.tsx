@@ -5,7 +5,25 @@ import { api, ApiError } from '../lib/api';
 import { usePatientAuth } from '../context/PatientAuthContext';
 import { AuthShell, RoleCard } from '../components/AuthShell';
 
-type Role = 'patient' | 'doctor' | 'staff';
+type Role = 'patient' | StaffLoginRole;
+
+/** Everyone but patients logs in with a staff ID and PIN; the card picked only sets the form's heading. */
+type StaffLoginRole = 'doctor' | 'staff' | 'lab' | 'pharmacy';
+
+const STAFF_LOGIN_TITLES: Record<StaffLoginRole, string> = {
+  doctor: 'Doctor login',
+  staff: 'Staff login',
+  lab: 'Lab technician login',
+  pharmacy: 'Pharmacist login',
+};
+
+/** Each role lands on its own start page in the console. */
+function consoleHomeFor(role: string): string {
+  if (role === 'DOCTOR') return '/console/doctor/queue';
+  if (role === 'LAB_TECHNICIAN') return '/console/lab/queue';
+  if (role === 'PHARMACIST') return '/console/pharmacy/queue';
+  return '/console/queue';
+}
 
 /** `notice` is shown above a login form — e.g. after a successful PIN reset. */
 type Step = { kind: 'picker' } | { kind: Role; notice?: string } | { kind: 'forgot-pin'; role: Role };
@@ -42,12 +60,12 @@ export function LoginPage() {
             onForgotPin={() => setStep({ kind: 'forgot-pin', role: 'patient' })}
           />
         )}
-        {(step.kind === 'doctor' || step.kind === 'staff') && (
+        {step.kind !== 'picker' && step.kind !== 'patient' && step.kind !== 'forgot-pin' && (
           <StaffLoginForm
             role={step.kind}
             notice={step.notice}
             onBack={() => setStep({ kind: 'picker' })}
-            onForgotPin={() => setStep({ kind: 'forgot-pin', role: step.kind as 'doctor' | 'staff' })}
+            onForgotPin={() => setStep({ kind: 'forgot-pin', role: step.kind as StaffLoginRole })}
           />
         )}
         {step.kind === 'forgot-pin' && step.role !== 'patient' && <StaffPinHelp onBack={() => setStep({ kind: step.role })} />}
@@ -96,7 +114,7 @@ function StaffPinHelp({ onBack }: { onBack: () => void }) {
         &larr; Back
       </button>
       <h1 className="auth-h1">Forgot your PIN?</h1>
-      <p className="auth-sub">Staff and doctor PINs are reset by your clinic admin.</p>
+      <p className="auth-sub">Staff, doctor, lab and pharmacy PINs are reset by your clinic admin.</p>
       <ol className="auth-sub">
         <li>Ask your clinic admin to open Settings &rarr; Staff and tap &ldquo;Reset PIN&rdquo; next to your name.</li>
         <li>They will give you a new PIN. Log in with it straight away.</li>
@@ -115,6 +133,8 @@ function RolePicker({ onPick }: { onPick: (kind: Role) => void }) {
         <RoleCard role="patient" title="Patient" sub="Phone number or patient ID, plus PIN" onPick={() => onPick('patient')} />
         <RoleCard role="doctor" title="Doctor" sub="Staff ID and PIN" onPick={() => onPick('doctor')} />
         <RoleCard role="staff" title="Front desk staff" sub="Staff ID and PIN" onPick={() => onPick('staff')} />
+        <RoleCard role="lab" title="Lab technician" sub="Staff ID and PIN" onPick={() => onPick('lab')} />
+        <RoleCard role="pharmacy" title="Pharmacist" sub="Staff ID and PIN" onPick={() => onPick('pharmacy')} />
       </div>
     </>
   );
@@ -289,7 +309,7 @@ function StaffLoginForm({
   onBack,
   onForgotPin,
 }: {
-  role: 'doctor' | 'staff';
+  role: StaffLoginRole;
   notice?: string;
   onBack: () => void;
   onForgotPin: () => void;
@@ -311,7 +331,7 @@ function StaffLoginForm({
     setSubmitting(true);
     try {
       const session = await api.staffVerifyLoginCode(challenge.challengeId, code, rememberDevice);
-      window.location.href = session.role === 'DOCTOR' ? '/console/doctor/queue' : '/console/queue';
+      window.location.href = consoleHomeFor(session.role);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
       setSubmitting(false);
@@ -341,7 +361,7 @@ function StaffLoginForm({
       // Separate SPA bundle (dashboard/) served at /console — a full
       // navigation is correct here, not client-side routing, since the
       // session cookie set by the fetch above is all it needs to pick up.
-      window.location.href = session.role === 'DOCTOR' ? '/console/doctor/queue' : session.role === 'LAB_TECHNICIAN' ? '/console/lab/queue' : session.role === 'PHARMACIST' ? '/console/pharmacy/queue' : '/console/queue';
+      window.location.href = consoleHomeFor(session.role);
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setLockedOut(true);
@@ -411,7 +431,7 @@ function StaffLoginForm({
       <button type="button" className="auth-back" onClick={onBack}>
         &larr; Back
       </button>
-      <h1 className="auth-h1">{role === 'doctor' ? 'Doctor login' : 'Staff login'}</h1>
+      <h1 className="auth-h1">{STAFF_LOGIN_TITLES[role]}</h1>
       <p className="auth-sub">Your ACISI staff ID, issued when your clinic set up your account, plus your PIN.</p>
       {notice && <p className="auth-notice">{notice}</p>}
 

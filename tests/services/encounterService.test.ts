@@ -104,6 +104,7 @@ describe('getDoctorQueue', () => {
           status: { in: ['WAITING', 'IN_CONSULTATION'] },
           checkIn: { departmentId: { in: ['dept-1'] } },
           OR: [{ assignedDoctorId: 'staff-1' }, { assignedDoctorId: null }],
+          patient: { deletedAt: null },
         },
       }),
     );
@@ -402,6 +403,7 @@ describe('doctor access is limited to the current queue (C1)', () => {
       status: { in: ['WAITING', 'IN_CONSULTATION'] },
       checkIn: { departmentId: { in: ['dept-1'] } },
       OR: [{ assignedDoctorId: 'doc-1' }, { assignedDoctorId: null }],
+      patient: { deletedAt: null },
     });
   });
 

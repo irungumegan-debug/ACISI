@@ -100,7 +100,7 @@ describe('front desk: Send to pharmacy', () => {
   it('only this clinic’s visits, only after the doctor signed, only with medicines, only once', async () => {
     db.encounter.findFirst.mockResolvedValueOnce(null);
     await expect(sendToPharmacy({ encounterId: 'e1', clinicId: 'c1', staffId: 's1' })).rejects.toMatchObject({ status: 404 });
-    expect(db.encounter.findFirst.mock.calls[0][0].where).toEqual({ id: 'e1', clinicId: 'c1' });
+    expect(db.encounter.findFirst.mock.calls[0][0].where).toEqual({ id: 'e1', clinicId: 'c1', patient: { deletedAt: null } });
 
     db.encounter.findFirst.mockResolvedValueOnce({ ...visit, status: 'IN_CONSULTATION' });
     await expect(sendToPharmacy({ encounterId: 'e1', clinicId: 'c1', staffId: 's1' })).rejects.toThrow(/finished/);
@@ -127,6 +127,9 @@ describe('pharmacist', () => {
     db.pharmacyOrder.findMany.mockResolvedValueOnce([orderRow()]).mockResolvedValueOnce([]);
     const q = await getPharmacyQueue('c1');
     expect(db.pharmacyOrder.findMany.mock.calls[0][0]).toMatchObject({ where: { clinicId: 'c1', status: 'SENT' }, orderBy: { sentAt: 'asc' } });
+    // Deleted patients never appear, waiting or done.
+    expect(db.pharmacyOrder.findMany.mock.calls[0][0].where.encounter).toEqual({ patient: { deletedAt: null } });
+    expect(db.pharmacyOrder.findMany.mock.calls[1][0].where.encounter).toEqual({ patient: { deletedAt: null } });
     expect(q.waiting[0]).toEqual({
       orderId: 'po-1',
       status: 'SENT',
@@ -180,7 +183,7 @@ describe('pharmacist', () => {
     await expect(completePharmacyOrder({ orderId: 'po-1', clinicId: 'c1', staffId: 'ph-1', outcome: 'DISPENSED' })).rejects.toMatchObject({ status: 409 });
     db.pharmacyOrder.findFirst.mockResolvedValueOnce(null);
     await expect(completePharmacyOrder({ orderId: 'po-1', clinicId: 'c2', staffId: 'ph-1', outcome: 'DISPENSED' })).rejects.toMatchObject({ status: 404 });
-    expect(db.pharmacyOrder.findFirst.mock.calls[1][0].where).toEqual({ id: 'po-1', clinicId: 'c2' });
+    expect(db.pharmacyOrder.findFirst.mock.calls[1][0].where).toEqual({ id: 'po-1', clinicId: 'c2', encounter: { patient: { deletedAt: null } } });
   });
 
   it('two pharmacists at once: the second is refused and nothing else changes', async () => {

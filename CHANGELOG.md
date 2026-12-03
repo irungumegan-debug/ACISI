@@ -3,6 +3,18 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-03: Deleted patients leave every queue; lab and pharmacy login cards
+
+No database change. A deleted patient's visits stay with the clinic
+(anonymised, as before) but no longer appear in any queue: front desk
+today, doctor, lab and pharmacy, and they don't count towards a doctor's
+load when the next patient is assigned. A lab request or prescription of a
+deleted patient can't be opened or sent to the pharmacy (404). When a
+patient is deleted, clinics with an open visit for them get a live queue
+refresh. The login page has Lab technician and Pharmacist cards (staff ID
+and PIN), and every role lands on its own queue after login, including after
+the authenticator code step.
+
 ## 2026-12-03: Pharmacy queue, prescription PDF, checkout shows on the patient's side
 
 Database: migration `20261203100000_pharmacy` (additive; undo in

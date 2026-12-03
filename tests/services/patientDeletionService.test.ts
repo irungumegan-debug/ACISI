@@ -7,6 +7,7 @@ jest.mock('../../src/db/prisma', () => {
     appointment: { updateMany: jest.fn() },
     mpesaTransaction: { findMany: jest.fn(), update: jest.fn() },
     payment: { findMany: jest.fn(async () => []), update: jest.fn() },
+    checkIn: { findMany: jest.fn(async () => []) },
   };
   return { prisma: { $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)), __tx: tx } };
 });
@@ -14,11 +15,13 @@ jest.mock('../../src/config/africastalking', () => ({ smsClient: { send: jest.fn
 jest.mock('../../src/services/auditService', () => ({ recordAuditEvent: jest.fn() }));
 jest.mock('../../src/services/sessionRevocation', () => ({ revokeSessionsFor: jest.fn() }));
 jest.mock('../../src/services/fileStorageService', () => ({ removeStoredFile: jest.fn() }));
+jest.mock('../../src/services/realtimeEvents', () => ({ publishQueueChanged: jest.fn() }));
 
 import { prisma } from '../../src/db/prisma';
 import { smsClient } from '../../src/config/africastalking';
 import { recordAuditEvent } from '../../src/services/auditService';
 import { revokeSessionsFor } from '../../src/services/sessionRevocation';
+import { publishQueueChanged } from '../../src/services/realtimeEvents';
 import {
   deletePatientAccount,
   PatientNotFoundError,
@@ -172,5 +175,15 @@ describe('deletePatientAccount: uploaded files', () => {
     expect(tx.patientFile!.findMany).toHaveBeenCalledWith({ where: { patientId: PATIENT.id, uploadedByType: 'PATIENT' }, select: { storageName: true } });
     expect(tx.patientFile!.deleteMany).toHaveBeenCalledWith({ where: { patientId: PATIENT.id, uploadedByType: 'PATIENT' } });
     expect(removeStoredFile).toHaveBeenCalledWith('a'.repeat(48));
+  });
+
+  it("tells the clinics where the patient has an open visit to refresh their queues", async () => {
+    tx.checkIn!.findMany!.mockResolvedValueOnce([
+      { id: 'ci-1', clinicId: 'clinic-1' },
+      { id: 'ci-2', clinicId: 'clinic-2' },
+    ]);
+    await deletePatientAccount(PATIENT.id, { type: 'PATIENT' });
+    expect(publishQueueChanged).toHaveBeenCalledWith({ checkInId: 'ci-1', clinicId: 'clinic-1' });
+    expect(publishQueueChanged).toHaveBeenCalledWith({ checkInId: 'ci-2', clinicId: 'clinic-2' });
   });
 });
