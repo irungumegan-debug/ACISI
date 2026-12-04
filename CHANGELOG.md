@@ -3,6 +3,31 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-04: ACISI QMS (queue management), also as a queue-only product
+
+Database: migration `20261204100000_qms` (additive: new tables
+`qms_service_points`, `qms_tickets`, `qms_ticket_steps`, `qms_desks`,
+`qms_feedback`, `qms_alerts`, and four columns on `clinics`; undo in
+`prisma/rollback/20261204100000_qms.down.sql`). Off for every clinic until
+the ACISI owner switches it on (owner site → clinic → Queue management).
+A clinic can be made **queue-only**: its staff log in to ACISI but the
+server refuses every clinical route (patients, check-in, billing, doctor,
+lab, pharmacy, reports, HIE).
+
+Staff: Queue board (issue tickets, all lines, bring back, cancel, move a
+line), My desk (call next, done → next step, send elsewhere with "come
+back to me", recall, no-show), Queue alerts, Queue reports and Queue setup
+(admins). Patients, no login: live ticket page `acisi.co.ke/q/<code>` with
+feedback after the visit, and the QR poster page `acisi.co.ke/join/<code>`
+(English and Kiswahili).
+
+Data: a ticket's optional phone number (encrypted, deleted the next day),
+service points and times; feedback rating, ticks and comment (comment
+encrypted), linked to the ticket, not to a patient record. Queue SMS
+(ticket, next step, call, reminder, feedback link) count as the clinic's
+SMS; the weekly summary SMS to clinic admins does not. Alerts and reports
+use fixed rules, no AI. See `docs/QMS.md`.
+
 ## 2026-12-03: Deleted patients leave every queue; lab and pharmacy login cards
 
 No database change. A deleted patient's visits stay with the clinic

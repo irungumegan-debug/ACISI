@@ -10,6 +10,8 @@ import { SignupPage } from './pages/SignupPage';
 import { LoginPage } from './pages/LoginPage';
 import { PatientHomePage } from './pages/PatientHomePage';
 import { LegalPage } from './pages/LegalPage';
+import { QueueTicketPage } from './pages/queue/QueueTicketPage';
+import { QueueJoinPage } from './pages/queue/QueueJoinPage';
 
 export function App() {
   return (
@@ -29,6 +31,10 @@ export function App() {
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/login" element={<LoginPage />} />
           </Route>
+
+          {/* ACISI QMS: the patient's own phone, no login, no site header. */}
+          <Route path="/q/:code" element={<QueueTicketPage />} />
+          <Route path="/join/:joinCode" element={<QueueJoinPage />} />
 
           <Route element={<PatientLayout />}>
             <Route path="/patient" element={<PatientHomePage />} />

@@ -613,6 +613,65 @@ starts):
 2. `sudo systemctl restart acisi`
 3. Check in once from your own phone and pay the prompt.
 
+## ACISI QMS: queue management (release 2026-12-04)
+
+ACISI QMS is the queue on its own, for hospitals that already have their own
+system (first client: Strathmore Medical Centre). It also works inside a
+normal ACISI clinic. How it works: `docs/QMS.md`.
+
+**Deploy** (the database migration `20261204100000_qms` runs on start):
+
+1. Backup first: `sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 5 --no-pager`
+2. Update the app as in "Updating the app" above.
+3. Check: `curl -s -o /dev/null -w "%{http_code}\n" https://acisi.co.ke/api/qms/t/abcdefgh`
+   should print `404` (the queue API answers; that ticket doesn't exist).
+
+No settings to add: the queue is off for every clinic until you switch it on.
+
+**Set up a queue-only client (e.g. Strathmore):**
+
+1. Their administrator registers the hospital at acisi.co.ke/signup
+   ("Register your clinic"). They become its clinic admin.
+2. Owner site → Clinics → the hospital → "Queue management (ACISI QMS)":
+   **Make queue-only** (this also switches the queue on). Their staff are logged
+   out; when they log in again they see only Queue board, My desk, Queue
+   alerts, Queue reports, Queue setup and Settings. Patient records,
+   check-in, billing and every other clinical page are refused by the
+   server, not only hidden.
+3. Their admin, in the console:
+   - Settings → second admin (the reminder banner asks for one), invite
+     code for staff. Staff sign up at acisi.co.ke/signup with the code
+     (any role; doctors pick the "General" department).
+   - Queue setup → add the service points in visit order (for example
+     Registration → Triage → Doctor, plus Lab, Cashier, Pharmacy with
+     "Then: visit ends") and set "Then" for each.
+   - Queue setup → Print poster. Put it at the entrance and the waiting
+     area.
+4. Each staff member opens My desk, picks their line and desk name
+   ("Room 2"), and presses **Call next patient**.
+
+**Rehearse before going live** (30 minutes, two phones):
+issue a ticket at the Queue board with your own phone number, scan the
+poster with a second phone, call both from My desk, send one to Lab with
+"Come back to me", finish both, rate one visit 1 star with the word
+"rude": a Low rating and a Worrying comment alert appear under Queue
+alerts. Then cancel any leftover tickets.
+
+**SMS:** every queue SMS goes through `sendSms` (Mobile Sasa). Only
+Safaricom numbers get SMS (sender ID approved on Safaricom only). Patients
+on Airtel or Telkom still get their number and live page (QR poster or
+the number the front desk tells them) but no texts. Each visit sends about
+3 SMS per step (ticket or "next is", "go to", plus the feedback link), all
+counted in the clinic's SMS count.
+
+**Phone numbers** are encrypted, used only for queue SMS, and deleted the
+day after (hourly job `qms-daily-cleanup`, which also closes tickets left
+open). The weekly summary goes to the clinic's admins by SMS on Monday
+after 07:00.
+
+**Switch off:** owner site → the clinic → Make full clinic, then Switch off. Undo the database change only if the
+release itself is rolled back: `prisma/rollback/20261204100000_qms.down.sql`.
+
 ## Switching ACISI's M-Pesa to production (Buy Goods till)
 
 Do this only after the release that adds `MPESA_TILL_NUMBER` is deployed.

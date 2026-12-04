@@ -6,6 +6,7 @@ import { sendDueAppointmentReminders } from '../../services/appointmentReminderS
 import { deleteExpiredPendingSignups } from '../../services/pendingSignupService';
 import { applyFeeRestrictions } from '../../services/feeService';
 import { sendWeeklySurveillanceEmails } from '../../services/surveillanceEmailService';
+import { qmsDailyCleanup, sendWeeklyQmsSummaries } from '../../qms/jobs';
 
 /**
  * Hourly housekeeping (scheduled by scheduleHourlyMaintenance). Each task
@@ -16,6 +17,8 @@ export const MAINTENANCE_TASKS: { name: string; run: () => Promise<unknown> }[] 
   { name: 'expired-pending-signups', run: () => deleteExpiredPendingSignups() },
   { name: 'fee-restrictions', run: () => applyFeeRestrictions() },
   { name: 'weekly-surveillance-email', run: () => sendWeeklySurveillanceEmails() },
+  { name: 'qms-daily-cleanup', run: () => qmsDailyCleanup() },
+  { name: 'qms-weekly-summary', run: () => sendWeeklyQmsSummaries() },
 ];
 
 export async function runMaintenance(): Promise<void> {

@@ -127,7 +127,7 @@ export const SMS_OVERAGE_KES = 2;
  * allowance. Anything else (PIN, phone-verification and sharing codes, the
  * ACISI check-in fee SMS, the account-deleted notice) is never counted.
  */
-export const CLINIC_COUNTED_SMS_PURPOSES: readonly string[] = ['PAYMENT_RECEIPT', 'CHECKOUT_SUMMARY', 'APPOINTMENT_REMINDER', 'WALK_IN_INVITE', 'LAB_RESULTS_READY', 'QUEUE_NEARLY_NEXT'];
+export const CLINIC_COUNTED_SMS_PURPOSES: readonly string[] = ['PAYMENT_RECEIPT', 'CHECKOUT_SUMMARY', 'APPOINTMENT_REMINDER', 'WALK_IN_INVITE', 'LAB_RESULTS_READY', 'QUEUE_NEARLY_NEXT', 'QMS_TICKET', 'QMS_NEARLY_NEXT', 'QMS_CALL', 'QMS_FEEDBACK'];
 
 /**
  * Every clinic should keep at least this many active admins (owner, 23 Nov

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { BarChart3, CalendarDays, FileBarChart, ClipboardList, FlaskConical, LogOut, Menu, Network, Pill, ScrollText, Settings, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Headset, LayoutList, Route, CalendarDays, FileBarChart, ClipboardList, FlaskConical, LogOut, Menu, Network, Pill, ScrollText, Settings, ShieldAlert, UserRound, UsersRound, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError, LegalStatus, MfaStatus } from '../lib/api';
 import { CONFIDENTIALITY_UNDERTAKING_PATH, legalBoxSatisfied, PRIVACY_PATH, TERMS_PATH } from '../lib/legal';
@@ -15,7 +15,29 @@ interface NavItem {
   also?: string[];
 }
 
-function navFor(role: string): NavItem[] {
+/** ACISI QMS pages, for clinics whose queue management is switched on. */
+function qmsNav(role: string): NavItem[] {
+  const items: NavItem[] = [
+    { to: '/qms/board', label: 'Queue board', icon: LayoutList },
+    { to: '/qms/desk', label: 'My desk', icon: Headset },
+  ];
+  if (['ADMIN', 'RECEPTIONIST', 'CLINICIAN'].includes(role)) items.push({ to: '/qms/alerts', label: 'Queue alerts', icon: AlertTriangle });
+  if (role === 'ADMIN') {
+    items.push({ to: '/qms/reports', label: 'Queue reports', icon: BarChart3 }, { to: '/qms/setup', label: 'Queue setup', icon: Route });
+  }
+  return items;
+}
+
+function navFor(session: { role: string; qmsOnly?: boolean; qmsEnabled?: boolean }): NavItem[] {
+  if (session.qmsOnly) return [...qmsNav(session.role), { to: '/settings', label: 'Settings', icon: Settings }];
+  const base = clinicalNav(session.role);
+  if (!session.qmsEnabled) return base;
+  // Settings stays last.
+  const settings = base.filter((i) => i.to === '/settings');
+  return [...base.filter((i) => i.to !== '/settings'), ...qmsNav(session.role), ...settings];
+}
+
+function clinicalNav(role: string): NavItem[] {
   if (role === 'LAB_TECHNICIAN') {
     return [{ to: '/lab/queue', label: 'Lab queue', icon: FlaskConical, also: ['/lab/orders'] }];
   }
@@ -78,6 +100,11 @@ const PAGE_TITLES: [string, string][] = [
   ['/pharmacy/queue', 'Pharmacy queue'],
   ['/pharmacy/orders', 'Prescription'],
   ['/queue', 'Queue'],
+  ['/qms/board', 'Queue board'],
+  ['/qms/desk', 'My desk'],
+  ['/qms/alerts', 'Queue alerts'],
+  ['/qms/reports', 'Queue reports'],
+  ['/qms/setup', 'Queue setup'],
 ];
 
 function greeting(name: string): string {
@@ -93,7 +120,8 @@ function isActive(item: NavItem, pathname: string): boolean {
 }
 
 /** Immediately reportable cases not yet marked reported: doctors only, refreshed on every page change. */
-function useUnreportedCount(role: string | undefined, pathname: string): number {
+function useUnreportedCount(role: string | undefined, pathname: string, qmsOnly = false): number {
+  if (qmsOnly) role = undefined;
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (role !== 'DOCTOR' && role !== 'ADMIN') return;
@@ -117,7 +145,7 @@ function useUnreportedCount(role: string | undefined, pathname: string): number 
 function ReportNowBanner() {
   const { session } = useAuth();
   const { pathname } = useLocation();
-  const count = useUnreportedCount(session?.role, pathname);
+  const count = useUnreportedCount(session?.role, pathname, session?.qmsOnly);
   if (count === 0 || pathname === '/surveillance') return null;
   return (
     <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 print:hidden">
@@ -210,7 +238,7 @@ function MfaSetupBanner() {
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { session, logout } = useAuth();
   const { pathname } = useLocation();
-  const unreported = useUnreportedCount(session?.role, pathname);
+  const unreported = useUnreportedCount(session?.role, pathname, session?.qmsOnly);
   if (!session) return null;
 
   return (
@@ -233,7 +261,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Main" className="sidebar-scroll relative min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-2">
-        {navFor(session.role).map((item) => {
+        {navFor(session).map((item) => {
           const active = isActive(item, pathname);
           return (
             <NavLink

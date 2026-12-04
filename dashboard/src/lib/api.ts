@@ -5,6 +5,10 @@ export interface StaffSession {
   role: string;
   clinicId: string;
   clinicName: string;
+  /** Queue-only client (ACISI QMS without the clinical system). */
+  qmsOnly?: boolean;
+  /** The clinic's queue management is switched on. */
+  qmsEnabled?: boolean;
 }
 
 export type DoctorPresenceStatus = 'IN' | 'OUT' | 'NOT_IN_YET';
@@ -999,6 +1003,191 @@ export interface MfaSetupStart {
   secret: string;
   accountName: string;
 }
+
+/* ------------------------------------------------------------- ACISI QMS */
+
+export type QmsDeskStatus = 'AVAILABLE' | 'BREAK' | 'AWAY';
+
+export interface QmsServicePoint {
+  id: string;
+  name: string;
+  sortOrder: number;
+  nextServicePointId: string | null;
+  isActive: boolean;
+}
+
+export interface QmsBoardTicket {
+  id: string;
+  number: string;
+  status: 'WAITING' | 'CALLED';
+  priority: boolean;
+  hasPhone: boolean;
+  waitedMinutes: number;
+  calledMinutesAgo: number | null;
+  calledTo: string | null;
+  calledBy: string | null;
+  returnTo: string | null;
+  source: string;
+}
+
+export interface QmsBoard {
+  lines: {
+    id: string;
+    name: string;
+    nextServicePointId: string | null;
+    waiting: QmsBoardTicket[];
+    called: QmsBoardTicket[];
+    desks: { staffName: string; label: string; status: QmsDeskStatus }[];
+  }[];
+  closedToday: { id: string; number: string; status: 'DONE' | 'NO_SHOW' | 'CANCELLED'; closedMinutesAgo: number | null }[];
+  issuedToday: number;
+  openAlerts: number;
+}
+
+export interface QmsCreatedTicket {
+  id: string;
+  number: number;
+  label: string;
+  publicCode: string;
+  servicePointName: string;
+  peopleAhead: number;
+  smsSent: boolean;
+}
+
+export interface QmsDeskView {
+  desk: { servicePointId: string; label: string; status: QmsDeskStatus } | null;
+  line: {
+    servicePointId: string;
+    name: string;
+    isActive: boolean;
+    nextServicePointId: string | null;
+    waiting: { id: string; number: string; priority: boolean; forMe: boolean; waitedMinutes: number; hasPhone: boolean }[];
+  } | null;
+  current: { id: string; number: string; hasPhone: boolean; calledMinutesAgo: number; callSmsCount: number; nextStep: string | null; priority: boolean } | null;
+}
+
+export interface QmsAlert {
+  id: string;
+  kind: string;
+  message: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface QmsPointReport {
+  servicePointId: string;
+  name: string;
+  served: number;
+  noShows: number;
+  avgWaitMinutes: number | null;
+  medianWaitMinutes: number | null;
+  avgServiceMinutes: number | null;
+  ratings: number;
+  avgRating: number | null;
+  waitBands: { label: string; answers: number; avgRating: number | null }[];
+  findings: string[];
+}
+
+export interface QmsReport {
+  from: string;
+  to: string;
+  tickets: number;
+  finished: number;
+  noShows: number;
+  cancelled: number;
+  feedbackCount: number;
+  feedbackRate: number | null;
+  avgRating: number | null;
+  topReasons: { tag: string; label: string; count: number }[];
+  busiest: { weekday: string; hour: string; tickets: number } | null;
+  byHour: { hour: string; tickets: number }[];
+  points: QmsPointReport[];
+}
+
+export interface QmsWeeklySummary {
+  weekStart: string;
+  weekEnd: string;
+  text: string;
+  report: QmsReport;
+  previousAvgRating: number | null;
+}
+
+export interface QmsFeedbackItem {
+  id: string;
+  ticket: string;
+  day: string;
+  rating: number;
+  tags: string[];
+  comment: string | null;
+  servicePoints: string[];
+  createdAt: string;
+}
+
+export type QmsFinishAction = 'NEXT' | 'SEND' | 'END';
+export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel';
+
+export const qmsApi = {
+  servicePoints() {
+    return request<{ servicePoints: QmsServicePoint[] }>('/qms/service-points');
+  },
+  createServicePoint(input: { name: string; sortOrder?: number; nextServicePointId?: string | null }) {
+    return request<{ id: string }>('/qms/service-points', { method: 'POST', body: JSON.stringify(input) });
+  },
+  updateServicePoint(id: string, change: Partial<{ name: string; sortOrder: number; nextServicePointId: string | null; isActive: boolean }>) {
+    return request<{ ok: true }>(`/qms/service-points/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(change) });
+  },
+  joinPoster() {
+    return request<{ clinicName: string; url: string; qrDataUrl: string }>('/qms/join-poster');
+  },
+  regenerateJoinPoster() {
+    return request<{ ok: true }>('/qms/join-poster/regenerate', { method: 'POST' });
+  },
+  createTicket(input: { phone?: string | null; servicePointId?: string; priority?: boolean }) {
+    return request<QmsCreatedTicket>('/qms/tickets', { method: 'POST', body: JSON.stringify(input) });
+  },
+  board() {
+    return request<QmsBoard>('/qms/board');
+  },
+  desk() {
+    return request<QmsDeskView>('/qms/desk');
+  },
+  setDesk(input: { servicePointId: string; label: string; status: QmsDeskStatus }) {
+    return request<{ ok: true }>('/qms/desk', { method: 'PUT', body: JSON.stringify(input) });
+  },
+  callNext() {
+    return request<{ called: { id: string; number: string; smsSent: boolean; hasPhone: boolean } | null }>('/qms/desk/call-next', { method: 'POST' });
+  },
+  finish(ticketId: string, input: { action: QmsFinishAction; sendToServicePointId?: string; returnToMe?: boolean }) {
+    return request<{ status: 'DONE' | 'MOVED'; servicePointName?: string; peopleAhead?: number }>(`/qms/tickets/${encodeURIComponent(ticketId)}/finish`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  ticketAction(ticketId: string, action: QmsTicketAction) {
+    return request<{ ok?: true; smsSent?: boolean }>(`/qms/tickets/${encodeURIComponent(ticketId)}/${action}`, { method: 'POST' });
+  },
+  position(ticketId: string) {
+    return request<{ number: string; status: string; peopleAhead: number; link: string }>(`/qms/tickets/${encodeURIComponent(ticketId)}/position`);
+  },
+  moveLine(fromServicePointId: string, toServicePointId: string) {
+    return request<{ moved: number }>('/qms/move-line', { method: 'POST', body: JSON.stringify({ fromServicePointId, toServicePointId }) });
+  },
+  alerts(all = false) {
+    return request<{ alerts: QmsAlert[] }>(`/qms/alerts${all ? '?all=1' : ''}`);
+  },
+  resolveAlert(id: string) {
+    return request<{ ok: true }>(`/qms/alerts/${encodeURIComponent(id)}/resolve`, { method: 'POST' });
+  },
+  report(from: string, to: string) {
+    return request<QmsReport>(`/qms/reports?from=${from}&to=${to}`);
+  },
+  weeklySummary(week?: string) {
+    return request<QmsWeeklySummary>(`/qms/weekly-summary${week ? `?week=${week}` : ''}`);
+  },
+  feedback(servicePointId?: string) {
+    return request<{ feedback: QmsFeedbackItem[] }>(`/qms/feedback${servicePointId ? `?servicePointId=${encodeURIComponent(servicePointId)}` : ''}`);
+  },
+};
 
 export const api = {
   listPatientFiles(patientId: string) {

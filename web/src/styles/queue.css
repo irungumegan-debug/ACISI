@@ -1,0 +1,47 @@
+/* ACISI QMS public pages (/q/:code, /join/:code): the patient's own phone.
+   Light and plain: big type, high contrast, works on small cheap phones. */
+.qms-page {
+  min-height: 100svh;
+  background: var(--cream-100);
+  color: var(--ink-900);
+  padding: 20px 16px 48px;
+  font-family: var(--font-body, 'Inter', system-ui, sans-serif);
+}
+.qms-wrap { max-width: 440px; margin: 0 auto; }
+.qms-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; }
+.qms-clinic { font-weight: 700; font-size: 17px; color: var(--navy-900); margin: 0; }
+.qms-lang { border: 1px solid #c9c2b3; background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 14px; color: var(--ink-900); }
+.qms-card { background: #fff; border-radius: 22px; padding: 26px 22px; box-shadow: 0 10px 30px -18px rgba(10, 15, 36, 0.35); border: 1px solid #e7e1d4; }
+.qms-card + .qms-card { margin-top: 16px; }
+.qms-label { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a6a1f; font-weight: 700; margin: 0; text-align: center; }
+.qms-number { font-family: var(--font-display, 'Sora', sans-serif); font-weight: 800; font-size: 88px; line-height: 1; color: var(--navy-900); text-align: center; margin: 6px 0 4px; letter-spacing: -0.02em; }
+.qms-point { text-align: center; font-size: 17px; color: var(--ink-700); margin: 0; }
+.qms-status { margin-top: 20px; border-radius: 16px; padding: 16px; text-align: center; font-size: 18px; font-weight: 600; }
+.qms-status small { display: block; font-size: 14px; font-weight: 400; margin-top: 6px; }
+.qms-wait { background: #f1ede3; color: var(--navy-900); }
+.qms-ahead { font-family: var(--font-display, 'Sora', sans-serif); font-size: 44px; font-weight: 800; display: block; line-height: 1.1; }
+.qms-called { background: #0f7a4a; color: #fff; animation: qms-pulse 1.6s ease-in-out infinite; }
+.qms-called strong { font-size: 30px; display: block; margin-top: 4px; }
+.qms-away { background: #fff4d6; color: #6b4e00; }
+.qms-done { background: #e9f6ef; color: #0f5d3a; }
+.qms-closed { background: #f3f3f3; color: #444; }
+@keyframes qms-pulse { 50% { box-shadow: 0 0 0 10px rgba(15, 122, 74, 0.15); } }
+@media (prefers-reduced-motion: reduce) { .qms-called { animation: none; } }
+.qms-note { font-size: 14px; color: #5b6275; text-align: center; margin: 14px 0 0; line-height: 1.5; }
+.qms-h2 { font-size: 20px; font-weight: 700; margin: 0 0 4px; color: var(--navy-900); }
+.qms-stars { display: flex; justify-content: space-between; gap: 6px; margin: 16px 0 6px; }
+.qms-star { flex: 1; aspect-ratio: 1; max-width: 62px; border-radius: 14px; border: 2px solid #ddd5c4; background: #fff; font-size: 30px; color: #c9c2b3; cursor: pointer; }
+.qms-star[aria-pressed='true'] { border-color: var(--gold-500); background: #fff8e6; color: #c08a12; }
+.qms-scale { display: flex; justify-content: space-between; font-size: 13px; color: #5b6275; }
+.qms-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.qms-tag { border: 1.5px solid #d8d0bf; background: #fff; border-radius: 999px; padding: 9px 14px; font-size: 15px; color: var(--ink-900); cursor: pointer; }
+.qms-tag[aria-pressed='true'] { background: var(--navy-900); border-color: var(--navy-900); color: #fff; }
+.qms-field { display: block; margin-top: 16px; font-size: 15px; font-weight: 600; color: var(--navy-900); }
+.qms-input, .qms-textarea { display: block; width: 100%; margin-top: 6px; border: 1.5px solid #cfc7b5; border-radius: 14px; padding: 13px 14px; font-size: 17px; background: #fff; color: var(--ink-900); box-sizing: border-box; font-family: inherit; }
+.qms-textarea { min-height: 96px; resize: vertical; }
+.qms-btn { display: block; width: 100%; margin-top: 18px; min-height: 54px; border: 0; border-radius: 999px; background: var(--navy-900); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; }
+.qms-btn:disabled { opacity: 0.5; }
+.qms-btn-light { background: #fff; color: var(--navy-900); border: 1.5px solid #cfc7b5; }
+.qms-error { margin-top: 14px; border-radius: 12px; background: #fdecec; color: #8f1d1d; padding: 12px 14px; font-size: 15px; }
+.qms-foot { margin-top: 26px; text-align: center; font-size: 13px; color: #7a8091; }
+.qms-foot a { color: inherit; }

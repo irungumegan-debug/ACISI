@@ -89,6 +89,7 @@ export interface ClinicDetail {
   smsUsage: { thisMonth: SmsUsage; lastMonth: SmsUsage };
   /** SHA claims add-on: this clinic's switch, and the server's (SHA_ENABLED). */
   shaAddon: ShaAddon;
+  qms: { enabled: boolean; qmsOnly: boolean };
   departments: { id: string; name: string; code: string; isActive: boolean }[];
   staff: StaffListItem[];
 }
@@ -200,6 +201,12 @@ export const api = {
       `/clinics/${encodeURIComponent(id)}/plan`,
       { method: 'PATCH', body: JSON.stringify({ plan, smsMonthlyAllowance }) },
     );
+  },
+  setClinicQms(id: string, change: { enabled?: boolean; qmsOnly?: boolean }) {
+    return request<{ id: string; qms: { enabled: boolean; qmsOnly: boolean } }>(`/clinics/${encodeURIComponent(id)}/qms`, {
+      method: 'PATCH',
+      body: JSON.stringify(change),
+    });
   },
   setClinicShaAddon(id: string, enabled: boolean) {
     return request<{ id: string; shaAddon: ShaAddon }>(`/clinics/${encodeURIComponent(id)}/sha-addon`, {

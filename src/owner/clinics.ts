@@ -151,6 +151,8 @@ ownerClinicsRouter.get('/:id', async (req, res) => {
     smsUsage: { thisMonth: smsThisMonth.get(clinic.id), lastMonth: smsLastMonth.get(clinic.id) },
     // SHA claims add-on: the clinic's switch, and whether the server switch (SHA_ENABLED) is on too.
     shaAddon: { enabled: clinic.shaAddonEnabled, changedAt: clinic.shaAddonChangedAt, serverEnabled: env.SHA_ENABLED },
+    // ACISI QMS (queue management): on for this clinic, and whether it is a queue-only client.
+    qms: { enabled: clinic.qmsEnabled, qmsOnly: clinic.qmsOnly },
     departments: clinic.departments.map((d) => ({ id: d.id, name: d.name, code: d.code, isActive: d.isActive })),
     staff: clinic.staff.map((s) => ({
       id: s.id,
@@ -295,4 +297,43 @@ ownerClinicsRouter.patch('/:id/sha-addon', async (req, res) => {
     });
   }
   res.json({ id: updated.id, shaAddon: { enabled: updated.shaAddonEnabled, changedAt: updated.shaAddonChangedAt, serverEnabled: env.SHA_ENABLED } });
+});
+
+/**
+ * ACISI QMS, per clinic: switch the queue on, and mark a queue-only client
+ * (a hospital with its own HMS: its staff then reach only the queue, login
+ * and staff settings). Changing queue-only ends the clinic's sessions so the
+ * new limits apply at once. Logged with the old and new values.
+ */
+ownerClinicsRouter.patch('/:id/qms', async (req, res) => {
+  const ownerReq = req as unknown as AuthenticatedOwnerRequest;
+  const { enabled, qmsOnly } = (req.body ?? {}) as { enabled?: unknown; qmsOnly?: unknown };
+  if ((enabled !== undefined && typeof enabled !== 'boolean') || (qmsOnly !== undefined && typeof qmsOnly !== 'boolean')) {
+    res.status(400).json({ error: 'enabled and qmsOnly must be true or false' });
+    return;
+  }
+  const clinic = await prisma.clinic.findUnique({ where: { id: req.params.id } });
+  if (!clinic) {
+    res.status(404).json({ error: 'Clinic not found' });
+    return;
+  }
+  const nextEnabled = typeof enabled === 'boolean' ? enabled : clinic.qmsEnabled;
+  // A queue-only client always has the queue on.
+  const nextOnly = typeof qmsOnly === 'boolean' ? qmsOnly : clinic.qmsOnly;
+  const data = { qmsEnabled: nextOnly ? true : nextEnabled, qmsOnly: nextOnly };
+  const updated = await prisma.clinic.update({ where: { id: clinic.id }, data });
+  // Staff sessions carry both switches, so the clinic's staff log in again to see the change.
+  if (updated.qmsOnly !== clinic.qmsOnly || updated.qmsEnabled !== clinic.qmsEnabled) await revokeSessionsFor(`clinic:${clinic.id}`);
+  if (updated.qmsEnabled !== clinic.qmsEnabled || updated.qmsOnly !== clinic.qmsOnly) {
+    await recordAuditEvent({
+      actorType: 'OWNER',
+      actorId: ownerReq.ownerSession.ownerId,
+      action: 'OWNER_CLINIC_QMS_CHANGED',
+      entityType: 'Clinic',
+      entityId: clinic.id,
+      clinicId: clinic.id,
+      metadata: { from: { enabled: clinic.qmsEnabled, qmsOnly: clinic.qmsOnly }, to: { enabled: updated.qmsEnabled, qmsOnly: updated.qmsOnly } },
+    });
+  }
+  res.json({ id: updated.id, qms: { enabled: updated.qmsEnabled, qmsOnly: updated.qmsOnly } });
 });

@@ -105,6 +105,8 @@ async function issueStaffSession(staff: Staff & { clinic: Clinic }, req: Request
     clinicId: staff.clinicId,
     clinicName: staff.clinic.name,
     departmentId: staff.departmentId,
+    qmsOnly: staff.clinic.qmsOnly,
+    qmsEnabled: staff.clinic.qmsEnabled,
   });
 
   res.cookie(SESSION_COOKIE_NAME, token, {
@@ -274,6 +276,9 @@ authRouter.post('/reset-pin', (_req, res) => {
 
 /** What an admin or doctor past the multi-factor deadline can still reach. */
 const MFA_SETUP_ALLOWED_PATHS = /^\/api\/staff\/(auth|legal)(\/|$)/;
+/** All a queue-only (ACISI QMS) clinic's staff can reach: never patient records. */
+const QMS_ONLY_ALLOWED_PATHS = /^\/api\/staff\/(auth|legal|qms|clinic)(\/|$)/;
+export const QMS_ONLY_REFUSED_MESSAGE = 'This account uses ACISI QMS (queue management) only.';
 export const MFA_SETUP_REQUIRED_MESSAGE =
   'Set up multi-factor login to continue: open Settings → Multi-factor login. The deadline for your account has passed.';
 
@@ -291,9 +296,13 @@ export async function requireStaffSession(req: Request, res: Response, next: Nex
       return;
     }
     (req as AuthenticatedRequest).dashboardSession = session;
+    const path = `${req.baseUrl}${req.path}`;
+    if (session.qmsOnly && !QMS_ONLY_ALLOWED_PATHS.test(path)) {
+      res.status(403).json({ error: QMS_ONLY_REFUSED_MESSAGE, code: 'QMS_ONLY' });
+      return;
+    }
     // Past the multi-factor deadline without an authenticator app: only
     // login/Settings → Multi-factor login (and legal acceptance) until set up.
-    const path = `${req.baseUrl}${req.path}`;
     if (!MFA_SETUP_ALLOWED_PATHS.test(path) && (await mfaSetupOverdue(session.staffId, session.role))) {
       res.status(403).json({ error: MFA_SETUP_REQUIRED_MESSAGE, code: 'MFA_SETUP_REQUIRED' });
       return;

@@ -21,10 +21,19 @@ import { LabQueuePage } from './pages/LabQueuePage';
 import { LabOrderPage } from './pages/LabOrderPage';
 import { PharmacyQueuePage } from './pages/PharmacyQueuePage';
 import { PharmacyOrderPage } from './pages/PharmacyOrderPage';
+import { QmsBoardPage } from './pages/qms/QmsBoardPage';
+import { QmsDeskPage } from './pages/qms/QmsDeskPage';
+import { QmsAlertsPage } from './pages/qms/QmsAlertsPage';
+import { QmsReportsPage } from './pages/qms/QmsReportsPage';
+import { QmsSetupPage } from './pages/qms/QmsSetupPage';
 
 /** A doctor's home is their own queue, a lab technician's the lab queue, a pharmacist's the pharmacy queue; everyone else lands on the front-desk queue. */
 function HomeRedirect() {
   const { session } = useAuth();
+  if (session?.qmsOnly) {
+    const deskFirst = session.role !== 'ADMIN' && session.role !== 'RECEPTIONIST';
+    return <Navigate to={deskFirst ? '/qms/desk' : '/qms/board'} replace />;
+  }
   const target =
     session?.role === 'DOCTOR' ? '/doctor/queue' : session?.role === 'LAB_TECHNICIAN' ? '/lab/queue' : session?.role === 'PHARMACIST' ? '/pharmacy/queue' : '/queue';
   return <Navigate to={target} replace />;
@@ -72,6 +81,11 @@ export function App() {
             <Route path="/lab/orders/:id" element={<LabOrderPage />} />
             <Route path="/pharmacy/queue" element={<PharmacyQueuePage />} />
             <Route path="/pharmacy/orders/:id" element={<PharmacyOrderPage />} />
+            <Route path="/qms/board" element={<QmsBoardPage />} />
+            <Route path="/qms/desk" element={<QmsDeskPage />} />
+            <Route path="/qms/alerts" element={<QmsAlertsPage />} />
+            <Route path="/qms/reports" element={<QmsReportsPage />} />
+            <Route path="/qms/setup" element={<QmsSetupPage />} />
           </Route>
         </Routes>
       </AuthProvider>

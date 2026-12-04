@@ -220,7 +220,11 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
         <MfaSetupSection status={mfa} onChanged={onMfaChanged} />
 
         <Card title="Invite code" icon={KeyRound}>
-          <p className="mb-4 text-sm text-ink-500">Share this invite code with doctors and front-desk staff so they can create their own accounts.</p>
+          <p className="mb-4 text-sm text-ink-500">
+            {session?.qmsOnly
+              ? 'Share this invite code with your staff (front desk, nurses, doctors, lab, cashier) so they can create their own logins for the queue.'
+              : 'Share this invite code with doctors and front-desk staff so they can create their own accounts.'}
+          </p>
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-navy-900 px-5 py-4">
             <p className="font-mono text-2xl font-semibold tracking-[0.12em] text-gold-300">{inviteCode ?? '—'}</p>
             <button
@@ -238,6 +242,8 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
           )}
         </Card>
 
+        {!session?.qmsOnly && (
+          <>
         <Card title="Departments" icon={Building2}>
           <p className="mb-5 text-sm text-ink-500">
             The departments patients check in to. Each can have its own short code and consultation fee.
@@ -271,6 +277,8 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
         </Card>
 
         <SurveillanceEmailSection />
+          </>
+        )}
 
         <Card title="Staff & doctors" icon={UsersRound}>
           <p className="mb-4 text-sm text-ink-500">
