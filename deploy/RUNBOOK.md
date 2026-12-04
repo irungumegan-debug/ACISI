@@ -711,8 +711,11 @@ normal ACISI clinic. How it works: `docs/QMS.md`.
 
 1. Backup first: `sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 5 --no-pager`
 2. Update the app as in "Updating the app" above.
-3. Check: `curl -s -o /dev/null -w "%{http_code}\n" https://acisi.co.ke/api/qms/t/abcdefgh`
-   should print `404` (the queue API answers; that ticket doesn't exist).
+3. Check: `curl -s https://acisi.co.ke/api/qms/t/abcdefgh; echo`
+   should print `{"error":"This ticket link is not valid."}` (the queue
+   API answers; that ticket doesn't exist). "Cannot GET /api/qms/..." means
+   the old version is still running: check `sudo -u acisi git -C
+   /opt/acisi/app log --oneline -1`, the build output and the restart.
 
 No settings to add: the queue is off for every clinic until you switch it on.
 
