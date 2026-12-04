@@ -166,7 +166,9 @@ USSD-first clinic management platform for small clinics in Kenya. See
   same day in the Angani console. Checked: logins only megan (from the main
   server and the owner's own IP) and Angani's setup on 25 Nov; SSH is the
   only listening service; PermitRootLogin no; admin login is `megan`
-  (console keyboard can't type "|"). Still to check: PasswordAuthentication.
+  (console keyboard can't type "|"), in sudo; Ubuntu 24.04.5.
+  PasswordAuthentication yes: switch to key-only once key login is
+  confirmed from the main server (then install the 7 security updates).
   Not yet installed or copying, G5 stays open until the first copy
   is verified; full rebuild + DR failover by 31 Dec 2026.
 
