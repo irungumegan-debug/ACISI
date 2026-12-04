@@ -1,0 +1,143 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Lang, savedLang, saveLang, TEXT } from './queueText';
+
+/**
+ * acisi.co.ke/join/<code>: the clinic's QR poster. The patient takes a
+ * number on their own phone (phone number optional), then goes to their
+ * live ticket. The ticket is remembered on this phone for the day, so a
+ * second scan shows the same number instead of taking a new one.
+ */
+
+const SAVED_KEY = (joinCode: string) => `acisi-qms-ticket:${joinCode}`;
+
+/** Kenya's date, so "today" matches the clinic's day. */
+function kenyaToday(): string {
+  return new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+}
+
+function savedTicket(joinCode: string): string | null {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY(joinCode));
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { code: string; day: string };
+    return saved.day === kenyaToday() ? saved.code : null;
+  } catch {
+    return null;
+  }
+}
+
+export function QueueJoinPage() {
+  const { joinCode = '' } = useParams();
+  const navigate = useNavigate();
+  const [lang, setLang] = useState<Lang>(savedLang);
+  const t = TEXT[lang];
+  const [clinicName, setClinicName] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [existing, setExisting] = useState<string | null>(() => savedTicket(joinCode));
+
+  useEffect(() => {
+    fetch(`/api/qms/join/${encodeURIComponent(joinCode)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        const body = (await res.json()) as { clinicName: string };
+        setClinicName(body.clinicName);
+        document.title = `${t.joinTitle} – ${body.clinicName}`;
+      })
+      .catch(() => setInvalid(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinCode]);
+
+  async function submit(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/qms/join/${encodeURIComponent(joinCode)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim() || null }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+      if (!res.ok || !body.code) {
+        setError(body.error ?? 'Something went wrong. Please try again.');
+        return;
+      }
+      try {
+        localStorage.setItem(SAVED_KEY(joinCode), JSON.stringify({ code: body.code, day: kenyaToday() }));
+      } catch {
+        // Not remembered; the SMS and the link still work.
+      }
+      navigate(`/q/${body.code}`, { replace: true });
+    } catch {
+      setError(t.offline);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleLang(): void {
+    const next = lang === 'en' ? 'sw' : 'en';
+    setLang(next);
+    saveLang(next);
+  }
+
+  return (
+    <div className="qms-page">
+      <div className="qms-wrap">
+        <div className="qms-top">
+          <p className="qms-clinic">{clinicName ?? ''}</p>
+          <button type="button" className="qms-lang" onClick={toggleLang}>
+            {t.switchTo}
+          </button>
+        </div>
+        {invalid ? (
+          <div className="qms-card">
+            <p className="qms-status qms-closed" style={{ marginTop: 0 }}>
+              {t.joinInvalid}
+            </p>
+          </div>
+        ) : existing ? (
+          <div className="qms-card">
+            <h1 className="qms-h2">{t.haveTicket}</h1>
+            <button type="button" className="qms-btn" onClick={() => navigate(`/q/${existing}`)}>
+              {t.showMine}
+            </button>
+            <button type="button" className="qms-btn qms-btn-light" onClick={() => setExisting(null)}>
+              {t.getAnother}
+            </button>
+          </div>
+        ) : (
+          <form className="qms-card" onSubmit={(e) => void submit(e)}>
+            <h1 className="qms-h2">{t.joinTitle}</h1>
+            <p className="qms-note" style={{ textAlign: 'left', marginTop: 0 }}>
+              {t.joinSub}
+            </p>
+            <label className="qms-field">
+              {t.phone}
+              <input className="qms-input" type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+            <p className="qms-note" style={{ textAlign: 'left' }}>
+              {t.phoneHint}
+            </p>
+            {error && (
+              <p className="qms-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" className="qms-btn" disabled={busy || !clinicName}>
+              {busy ? t.getting : t.getNumber}
+            </button>
+            <p className="qms-note">{t.noSmartphone}</p>
+          </form>
+        )}
+        <p className="qms-foot">
+          Queue by ACISI
+        </p>
+      </div>
+    </div>
+  );
+}

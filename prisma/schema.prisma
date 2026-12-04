@@ -201,6 +201,20 @@ model Clinic {
   /// queue is used. Off (default): checkout works as before.
   pharmacyEnabled           Boolean    @default(false)
   pharmacyChangedAt         DateTime?
+  /// ACISI QMS (queue management): on for this clinic. Only the ACISI owner
+  /// turns it on (owner site). Separate from patient records: tickets hold a
+  /// number, the service points and times, and an optional phone number
+  /// deleted at the end of the day. See src/qms/.
+  qmsEnabled                Boolean    @default(false)
+  /// A queue-only client (e.g. a hospital with its own HMS): its staff can
+  /// use only the queue, login and staff settings; every clinical route
+  /// refuses them. Set by the ACISI owner.
+  qmsOnly                   Boolean    @default(false)
+  /// Code in the clinic's QR poster link (acisi.co.ke/join/<code>), so
+  /// patients can take a ticket on their own phone. Regenerable.
+  qmsJoinCode               String?    @unique
+  /// Week (Monday, YYYY-MM-DD) whose queue summary was last sent, so it goes once.
+  qmsWeeklySentFor          String?
   createdAt                 DateTime   @default(now())
   updatedAt                 DateTime   @updatedAt
 
@@ -220,6 +234,8 @@ model Clinic {
   allergies        PatientAllergy[]
   notifiableCases  NotifiableDiseaseCase[]
   healthEvents     PublicHealthEvent[]
+  qmsServicePoints QmsServicePoint[]
+  qmsTickets       QmsTicket[]
 
   @@map("clinics")
 }
@@ -1656,4 +1672,163 @@ model PharmacyOrder {
 
   @@index([clinicId, status])
   @@map("pharmacy_orders")
+}
+
+/// ACISI QMS: where a ticket is in its visit. WAITING = in the line of its
+/// current service point; CALLED = called to a desk there (being served);
+/// DONE / NO_SHOW / CANCELLED = the visit is over.
+enum QmsTicketStatus {
+  WAITING
+  CALLED
+  DONE
+  NO_SHOW
+  CANCELLED
+}
+
+/// A place a queue ticket waits for (Registration, Triage, Consultation,
+/// Lab...). Desks or rooms at the same service point share one line.
+/// Deactivated, never deleted, so reports keep their names.
+model QmsServicePoint {
+  id                 String   @id @default(cuid())
+  clinicId           String
+  clinic             Clinic   @relation(fields: [clinicId], references: [id])
+  name               String
+  sortOrder          Int      @default(0)
+  /// Where a ticket goes next by default when staff press "Done" here
+  /// (e.g. Registration -> Triage). Null: the visit ends here unless staff
+  /// send it somewhere.
+  nextServicePointId String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tickets QmsTicket[]
+  steps   QmsTicketStep[]
+
+  @@index([clinicId])
+  @@map("qms_service_points")
+}
+
+/// One patient's queue ticket for one visit, numbered per clinic per day
+/// (047). Holds no name and no health information.
+model QmsTicket {
+  id                   String          @id @default(cuid())
+  clinicId             String
+  clinic               Clinic          @relation(fields: [clinicId], references: [id])
+  /// Kenyan date the ticket was issued (YYYY-MM-DD).
+  day                  String
+  number               Int
+  /// Random code in the patient's link (acisi.co.ke/q/<code>): their live
+  /// place in line, then the feedback form.
+  publicCode           String          @unique
+  /// Optional phone number for the SMS, encrypted at rest; set to null at
+  /// the end of the day (phoneDeletedAt).
+  qmsPhone             String?
+  phoneDeletedAt       DateTime?
+  /// DESK (front desk) or QR (the patient's own phone).
+  source               String          @default("DESK")
+  priority             Boolean         @default(false)
+  status               QmsTicketStatus @default(WAITING)
+  /// The service point whose line the ticket is in (or was last in).
+  servicePointId       String
+  servicePoint         QmsServicePoint @relation(fields: [servicePointId], references: [id])
+  /// When it joined its current line: the order of the line.
+  joinedLineAt         DateTime        @default(now())
+  /// "Come back to me": a staff member (e.g. the doctor who sent the patient
+  /// to the lab) and their service point. The patient returns there and
+  /// that person calls them first.
+  returnToStaffId      String?
+  returnServicePointId String?
+  calledAt             DateTime?
+  calledByStaffId      String?
+  /// Desk or room the patient was called to ("Room 2").
+  calledDeskLabel      String?
+  /// Call SMS sent for the current call (first call + recalls).
+  callSmsCount         Int             @default(0)
+  /// "Nearly your turn" SMS for the current line already sent.
+  nearlyNextSentAt     DateTime?
+  createdByStaffId     String?
+  createdAt            DateTime        @default(now())
+  closedAt             DateTime?
+  feedbackSmsSentAt    DateTime?
+
+  steps    QmsTicketStep[]
+  feedback QmsFeedback?
+
+  @@unique([clinicId, day, number])
+  @@index([clinicId, status, servicePointId])
+  @@index([clinicId, day])
+  @@map("qms_tickets")
+}
+
+/// One stop of a ticket's visit: the wait (joinedAt -> calledAt) and the
+/// service (calledAt -> endedAt) at one service point. Reports use these.
+model QmsTicketStep {
+  id              String          @id @default(cuid())
+  ticketId        String
+  ticket          QmsTicket       @relation(fields: [ticketId], references: [id])
+  clinicId        String
+  servicePointId  String
+  servicePoint    QmsServicePoint @relation(fields: [servicePointId], references: [id])
+  joinedAt        DateTime        @default(now())
+  calledAt        DateTime?
+  calledByStaffId String?
+  deskLabel       String?
+  endedAt         DateTime?
+  /// DONE, SENT_ON, NO_SHOW or CANCELLED once the stop is over.
+  outcome         String?
+
+  @@index([clinicId, joinedAt])
+  @@index([ticketId])
+  @@map("qms_ticket_steps")
+}
+
+/// A staff member's desk today: which service point they call from, the
+/// desk or room name patients are sent to, and whether they are there.
+model QmsDesk {
+  id             String   @id @default(cuid())
+  staffId        String   @unique
+  clinicId       String
+  servicePointId String
+  label          String
+  /// AVAILABLE, BREAK or AWAY.
+  status         String   @default("AVAILABLE")
+  updatedAt      DateTime @updatedAt
+
+  @@index([clinicId])
+  @@map("qms_desks")
+}
+
+/// The patient's rating of a finished visit. Linked to the ticket (its
+/// steps and waits), never to the phone number.
+model QmsFeedback {
+  id         String    @id @default(cuid())
+  clinicId   String
+  ticketId   String    @unique
+  ticket     QmsTicket @relation(fields: [ticketId], references: [id])
+  rating     Int
+  /// Ticked "What could be better?" boxes (QMS_FEEDBACK_TAGS).
+  tags       String[]
+  /// Optional comment, encrypted at rest.
+  qmsComment String?
+  createdAt  DateTime  @default(now())
+
+  @@index([clinicId, createdAt])
+  @@map("qms_feedback")
+}
+
+/// A same-day alert for the clinic (line stuck, long wait, low rating...).
+model QmsAlert {
+  id                String    @id @default(cuid())
+  clinicId          String
+  kind              String
+  message           String
+  servicePointId    String?
+  ticketId          String?
+  createdAt         DateTime  @default(now())
+  resolvedAt        DateTime?
+  resolvedByStaffId String?
+
+  @@index([clinicId, resolvedAt])
+  @@map("qms_alerts")
 }

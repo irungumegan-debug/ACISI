@@ -58,6 +58,10 @@ export const ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
   'carePlan',
   // patients: family history
   'familyHistory',
+  // qms_tickets: the patient's phone number for queue SMS (deleted at day's end)
+  'qmsPhone',
+  // qms_feedback: the patient's optional comment
+  'qmsComment',
 ]);
 
 let cachedKey: Buffer | null | undefined;

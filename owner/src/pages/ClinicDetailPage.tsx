@@ -6,6 +6,7 @@ import { useLoad } from '../lib/useLoad';
 import { ActiveBadge, Badge, Button, Card, Empty, ErrorText, Loading, PageHeader } from '../components/ui';
 import { StaffTable } from '../components/StaffTable';
 import { ShaAddonCard } from '../components/ShaAddonCard';
+import { QmsCard } from '../components/QmsCard';
 import { SmsUsageCard } from '../components/SmsUsageCard';
 
 export function ClinicDetailPage() {
@@ -85,6 +86,8 @@ export function ClinicDetailPage() {
 
       <div className="space-y-6">
         <SmsUsageCard key={`${clinic.plan}-${clinic.smsMonthlyAllowance}`} clinic={clinic} onChanged={reload} />
+
+        <QmsCard clinic={clinic} onChanged={reload} />
 
         <ShaAddonCard clinic={clinic} onChanged={reload} />
 

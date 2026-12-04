@@ -21,6 +21,14 @@ export interface DashboardSession {
   /** Set only for department-scoped roles (doctors). Null for front desk/admin. */
   departmentId: string | null;
   /**
+   * The clinic is a queue-only client (ACISI QMS, Clinic.qmsOnly): its staff
+   * reach only login, legal, staff settings and the queue. Set at login; the
+   * owner changing it ends the clinic's sessions.
+   */
+  qmsOnly?: boolean;
+  /** The clinic's queue management (ACISI QMS) is on: the console shows the queue pages. */
+  qmsEnabled?: boolean;
+  /**
    * Epoch ms the session was created — compared against revocation markers
    * (see services/sessionRevocation.ts) so deactivating a staff member or
    * their clinic logs them out immediately. Set by createDashboardSession.

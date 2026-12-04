@@ -1,0 +1,250 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Printer, QrCode, Route } from 'lucide-react';
+import { qmsApi, QmsServicePoint } from '../../lib/api';
+import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
+import { errorText, Notice } from './qmsShared';
+
+/** Admin: the service points (lines) and the route between them, and the QR poster. */
+export function QmsSetupPage() {
+  const [points, setPoints] = useState<QmsServicePoint[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    qmsApi
+      .servicePoints()
+      .then((r) => setPoints(r.servicePoints))
+      .catch((err) => setError(errorText(err)));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function change(action: () => Promise<unknown>): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  }
+
+  /** Swap order with the neighbour (renumbers all in steps of 10 so gaps never collide). */
+  function moveBy(index: number, delta: -1 | 1): void {
+    if (!points) return;
+    const list = [...points];
+    const target = index + delta;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target]!, list[index]!];
+    void change(async () => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i]!.sortOrder !== i * 10) await qmsApi.updateServicePoint(list[i]!.id, { sortOrder: i * 10 });
+      }
+    });
+  }
+
+  const active = points?.filter((p) => p.isActive) ?? [];
+
+  return (
+    <>
+      <PageHeader title="Queue setup" subtitle="Your service points, the route patients follow, and the QR poster." />
+      {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-5">
+          <Card title="Service points" icon={Route} bodyClassName="p-0">
+            <p className="px-5 pt-4 text-sm text-ink-500">
+              New tickets start at the first active one. "Then" is where <strong>Done</strong> sends the patient; leave it empty where the visit usually ends.
+            </p>
+            {!points ? (
+              <div className="p-5"><SkeletonList rows={3} /></div>
+            ) : (
+              <ul className="mt-3 divide-y divide-slate-100">
+                {points.map((p, i) => (
+                  <li key={p.id} className={`grid gap-3 px-5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center ${p.isActive ? '' : 'opacity-60'}`}>
+                    <div className="flex gap-1">
+                      <button type="button" aria-label={`Move ${p.name} up`} disabled={busy || i === 0} className="rounded-lg p-1.5 text-ink-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => moveBy(i, -1)}>
+                        <ArrowUp size={16} aria-hidden />
+                      </button>
+                      <button type="button" aria-label={`Move ${p.name} down`} disabled={busy || i === points.length - 1} className="rounded-lg p-1.5 text-ink-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => moveBy(i, 1)}>
+                        <ArrowDown size={16} aria-hidden />
+                      </button>
+                    </div>
+                    <NameEditor point={p} disabled={busy} onSave={(name) => change(() => qmsApi.updateServicePoint(p.id, { name }))} />
+                    <label className="flex items-center gap-2 text-sm text-ink-500">
+                      Then
+                      <select
+                        className={`${field.input} min-h-9 py-1.5`}
+                        disabled={busy}
+                        value={p.nextServicePointId ?? ''}
+                        onChange={(e) => change(() => qmsApi.updateServicePoint(p.id, { nextServicePointId: e.target.value || null }))}
+                      >
+                        <option value="">Visit ends</option>
+                        {points
+                          .filter((o) => o.id !== p.id && o.isActive)
+                          .map((o) => (
+                            <option key={o.id} value={o.id}>{o.name}</option>
+                          ))}
+                      </select>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {i === points.findIndex((x) => x.isActive) && <Badge tone="gold">First</Badge>}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={btn.ghost}
+                        onClick={() => change(() => qmsApi.updateServicePoint(p.id, { isActive: !p.isActive }))}
+                      >
+                        {p.isActive ? 'Switch off' : 'Switch on'}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <AddPoint points={active} disabled={busy} onAdd={(name, next) => change(() => qmsApi.createServicePoint({ name, nextServicePointId: next }))} />
+          </Card>
+          {active.length > 0 && (
+            <p className="text-sm text-ink-500">
+              Usual route: {routeText(active)}
+            </p>
+          )}
+        </div>
+        <PosterCard />
+      </div>
+    </>
+  );
+}
+
+function routeText(active: QmsServicePoint[]): string {
+  const byId = new Map(active.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const names: string[] = [];
+  let p: QmsServicePoint | undefined = active[0];
+  while (p && !seen.has(p.id)) {
+    seen.add(p.id);
+    names.push(p.name);
+    p = p.nextServicePointId ? byId.get(p.nextServicePointId) : undefined;
+  }
+  return `${names.join(' → ')} → visit ends`;
+}
+
+function NameEditor({ point, disabled, onSave }: { point: QmsServicePoint; disabled: boolean; onSave: (name: string) => void }) {
+  const [name, setName] = useState(point.name);
+  useEffect(() => setName(point.name), [point.name]);
+  return (
+    <input
+      aria-label="Service point name"
+      className={`${field.input} min-h-9 py-1.5 font-semibold`}
+      value={name}
+      maxLength={40}
+      disabled={disabled}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => name.trim() && name.trim() !== point.name && onSave(name.trim())}
+    />
+  );
+}
+
+function AddPoint({ points, disabled, onAdd }: { points: QmsServicePoint[]; disabled: boolean; onAdd: (name: string, next: string | null) => void }) {
+  const [name, setName] = useState('');
+  const [next, setNext] = useState('');
+  function submit(e: FormEvent): void {
+    e.preventDefault();
+    if (!name.trim()) return;
+    onAdd(name.trim(), next || null);
+    setName('');
+    setNext('');
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-slate-100 px-5 py-4">
+      <div className="min-w-40 flex-1">
+        <label htmlFor="qms-new-point" className={field.label}>New service point</label>
+        <input id="qms-new-point" className={field.input} placeholder="e.g. Registration, Triage, Doctor, Lab, Cashier, Pharmacy" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      {points.length > 0 && (
+        <div className="min-w-40">
+          <label htmlFor="qms-new-next" className={field.label}>Then</label>
+          <select id="qms-new-next" className={field.input} value={next} onChange={(e) => setNext(e.target.value)}>
+            <option value="">Visit ends</option>
+            {points.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <button type="submit" className={btn.primary} disabled={disabled || !name.trim()}>
+        <Plus size={16} aria-hidden /> Add
+      </button>
+    </form>
+  );
+}
+
+function PosterCard() {
+  const [poster, setPoster] = useState<{ clinicName: string; url: string; qrDataUrl: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => qmsApi.joinPoster().then(setPoster).catch((err) => setError(errorText(err)));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function print(): void {
+    if (!poster) return;
+    const w = window.open('', '_blank');
+    if (!w) return;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    w.document.write(`<!DOCTYPE html><html><head><title>Queue poster</title><style>
+      body{font-family:system-ui,sans-serif;text-align:center;margin:0;padding:40px;color:#0b1f3a}
+      h1{font-size:44px;margin:0 0 8px} h2{font-size:28px;font-weight:600;margin:0 0 24px}
+      img{width:70%;max-width:480px} p{font-size:22px;margin:10px 0} .sw{color:#555}
+      .url{font-family:monospace;font-size:20px}</style></head><body>
+      <h1>${esc(poster.clinicName)}</h1>
+      <h2>Take a queue number on your phone</h2>
+      <img src="${poster.qrDataUrl}" alt="">
+      <p>Scan with your phone camera. Your number and your place in the line show on your phone.</p>
+      <p class="sw">Piga picha ya msimbo huu kwa kamera ya simu yako upate namba yako ya foleni.</p>
+      <p class="url">${esc(poster.url.replace(/^https:\/\//, ''))}</p>
+      <p class="sw">No smartphone? Ask at the front desk for a number.</p>
+      </body></html>`);
+    w.document.close();
+    // Printed from here: the site's security policy blocks scripts inside the new window.
+    const img = w.document.querySelector('img');
+    const go = () => {
+      w.focus();
+      w.print();
+    };
+    if (img && !img.complete) img.addEventListener('load', go, { once: true });
+    else window.setTimeout(go, 100);
+  }
+
+  return (
+    <Card title="QR poster" icon={QrCode}>
+      {error && <Notice tone="error">{error}</Notice>}
+      {poster ? (
+        <div className="text-center">
+          <img src={poster.qrDataUrl} alt="QR code to take a queue number" className="mx-auto w-56" />
+          <p className="mt-2 break-all text-sm text-ink-700">{poster.url}</p>
+          <p className="mt-2 text-xs text-ink-500">Patients scan it, enter their phone if they want SMS, and get a number. Put it at the entrance.</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button type="button" className={btn.primary} onClick={print}>
+              <Printer size={16} aria-hidden /> Print poster
+            </button>
+            <button
+              type="button"
+              className={btn.secondary}
+              onClick={() => {
+                if (!confirm('Make a new QR code? Printed posters with the old code stop working.')) return;
+                void qmsApi.regenerateJoinPoster().then(load).catch((err) => setError(errorText(err)));
+              }}
+            >
+              New code
+            </button>
+          </div>
+        </div>
+      ) : (
+        !error && <SkeletonList rows={2} />
+      )}
+    </Card>
+  );
+}

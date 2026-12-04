@@ -21,6 +21,7 @@ import { env } from '../config/env';
 import { serviceOrdersRouter } from './serviceOrders';
 import { vitalsRouter } from './vitals';
 import { dispensingRouter } from './dispensing';
+import { qmsStaffRouter } from '../qms/staffRouter';
 import { pharmacyAdminRouter, pharmacyRouter, prescriptionsRouter } from './pharmacy';
 
 export const dashboardRouter = Router();
@@ -54,3 +55,5 @@ dashboardRouter.use('/billing', billingRouter);
 dashboardRouter.use('/events', eventsRouter);
 dashboardRouter.use('/legal', legalRouter);
 dashboardRouter.use('/phone-verification', phoneVerificationRouter);
+// ACISI QMS (queue management): answers 404 unless the owner switched it on for the clinic.
+dashboardRouter.use('/qms', qmsStaffRouter);
