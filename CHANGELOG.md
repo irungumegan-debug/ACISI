@@ -3,6 +3,16 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-04: Off-server backup copy to Angani (ready to install)
+
+No app or database change. Each night's encrypted backup can be copied to
+the ACISI backup server at Angani, Nairobi (Kenya): `deploy/backup/
+offsite-copy.sh` on the main server and `deploy/backup/angani/
+setup-receiver.sh` on Angani. The main server can only add files there;
+Angani moves them into a vault only its own root can reach, keeps 35 days,
+and warns when backups stop arriving. Installed by the owner (runbook
+"Off-server backup copy (Angani)"); nothing copies until then.
+
 ## 2026-12-04: ACISI QMS (queue management), also as a queue-only product
 
 Database: migration `20261204100000_qms` (additive: new tables

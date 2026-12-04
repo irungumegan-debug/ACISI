@@ -156,11 +156,15 @@ USSD-first clinic management platform for small clinics in Kenya. See
   findings (power-off located 24 Nov; ransom policy decided 24 Nov:
   never pay, Incident Response Plan v1.1 section 7). 24 Nov 13:35: manual encrypted copy of the 12:47 backups on the
   owner's computer (Documents\ACISI-backups); G5 open until automatic.
-  Still to do: automatic off-server backup (hook deploy/backup/offsite-hook
-  .example.sh built, destination chosen 26 Nov: second VM at Angani,
+  Still to do: automatic off-server backup to the second VM at Angani,
   Nairobi, 'Acisi-Healthcare' 102.221.32.220, custom SSH port (not 22;
-  Angani ticket ANG-022788); not yet connected or copying, G5 stays open); full rebuild + DR
-  failover by 31 Dec 2026.
+  Angani ticket ANG-022788). Built 4 Dec 2026: deploy/backup/offsite-copy.sh
+  (nightly hook, add-only key) + deploy/backup/angani/setup-receiver.sh
+  (write-only rrsync, root-only vault, 35-day retention, 26 h staleness
+  warning); runbook "Off-server backup copy (Angani)". 4 Dec: Angani reset
+  the root password (their staff logged in to verify), owner to change it
+  first. Not yet installed or copying, G5 stays open until the first copy
+  is verified; full rebuild + DR failover by 31 Dec 2026.
 
 - **Patient address / residence is NOT collected** (owner, 21 Nov 2026): not in
   the Privacy Notice, DPIA or ODPC registration; no GPS. Never add address or
