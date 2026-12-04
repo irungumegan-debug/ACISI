@@ -162,8 +162,12 @@ USSD-first clinic management platform for small clinics in Kenya. See
   (nightly hook, add-only key) + deploy/backup/angani/setup-receiver.sh
   (write-only rrsync, root-only vault, 35-day retention, 26 h staleness
   warning); runbook "Off-server backup copy (Angani)". 4 Dec: Angani reset
-  the root password (their staff logged in to verify), owner to change it
-  first. Not yet installed or copying, G5 stays open until the first copy
+  the root password (their staff logged in to verify); owner changed it the
+  same day in the Angani console. Checked: logins only megan (from the main
+  server and the owner's own IP) and Angani's setup on 25 Nov; SSH is the
+  only listening service; PermitRootLogin no; admin login is `megan`
+  (console keyboard can't type "|"). Still to check: PasswordAuthentication.
+  Not yet installed or copying, G5 stays open until the first copy
   is verified; full rebuild + DR failover by 31 Dec 2026.
 
 - **Patient address / residence is NOT collected** (owner, 21 Nov 2026): not in
