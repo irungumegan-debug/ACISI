@@ -76,8 +76,9 @@ find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'acisi-db-*.dump.age' -o -name '
 # (find, not ls: with no archives yet, ls would fail and mark the whole backup failed.)
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'acisi-files-*.tar.age' -print | sort | head -n -"$KEEP_FILE_COPIES" | xargs -r rm -v --
 
-# Off-server copy (disabled until /etc/acisi/backup-offsite.sh exists; see
-# deploy/backup/offsite-hook.example.sh). The destination must be in Kenya.
+# Off-server copy to the Angani backup server, once /etc/acisi/backup-offsite.sh
+# is installed (deploy/backup/offsite-copy.sh; runbook "Off-server backup copy
+# (Angani)"). If it fails, this job fails, so it shows in `systemctl --failed`.
 if [[ -x $OFFSITE_HOOK ]]; then
   "$OFFSITE_HOOK" "${written[@]}"
   echo "Off-server copy done."

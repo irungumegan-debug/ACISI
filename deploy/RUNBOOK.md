@@ -533,6 +533,93 @@ not active.
 
 To switch off: either switch, off again. Saved SHA visits stay in the database.
 
+## Off-server backup copy (Angani)
+
+Every night, right after the backup, the main server copies the new
+encrypted files to the backup server at Angani, Nairobi (`102.221.32.220`,
+SSH on Angani's custom port, ticket ANG-022788). The files are encrypted
+before they leave, and the private key is on neither server.
+
+The main server's copy key can only **add** files (no shell, no reading,
+no deleting). Every 10 minutes the Angani server moves each new file into a
+vault that only its own root can reach. So even if someone broke into the
+main server, they couldn't delete or replace the off-server copies
+(Incident Response Plan section 7: never pay a ransom). The vault keeps 35
+days of database and settings backups and the newest 5 file archives. It
+deletes old ones only while new backups keep arriving.
+
+### A. Secure the Angani server first (in Angani's web console)
+
+Angani reset the root password and logged in to check it, so their staff
+know it. Change it before anything else.
+
+1. Log in to the Angani VM portal → the VM → **Console**, and log in as `root`.
+2. `passwd root`: a long new password, saved in your password manager.
+   Nothing shows while you type; that's normal.
+3. Check who has logged in (Angani's check should be the only one you
+   don't recognise): `last -n 15`
+4. Note these for the next steps (send Claude the output, never the
+   password):
+   ```
+   ss -tlnp | grep ssh
+   grep -hE '^(Port|PermitRootLogin|PasswordAuthentication)' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf
+   head -2 /etc/os-release; ls /home
+   ```
+
+### B. Install the copy (once)
+
+Replace `PORT` with the Angani SSH port, and `ADMIN` with your admin login
+there. This uses the admin access from "Full rebuild test on the Angani
+server" step A, **for this setup only**: step 6 removes it again, so the
+main server is left with the add-only key and nothing else.
+
+1. On the main server (`ssh acisi`), update the app (see "Updating the
+   app"), then make the add-only copy key and show its public half:
+   ```
+   sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/acisi_offsite_copy -C acisi-offsite-copy
+   sudo cat /root/.ssh/acisi_offsite_copy.pub
+   ```
+2. Copy the receiver setup to Angani and run it, pasting that one
+   `ssh-ed25519 ...` line between the single quotes:
+   ```
+   sudo scp -P PORT /opt/acisi/app/deploy/backup/angani/setup-receiver.sh ADMIN@102.221.32.220:
+   sudo ssh -t -p PORT ADMIN@102.221.32.220 "sudo bash setup-receiver.sh 'ssh-ed25519 AAAA... acisi-offsite-copy'"
+   ```
+   It ends with the Angani server's fingerprint (`SHA256:...`).
+3. Check it is the same server the main server already knows (the
+   `SHA256:...` must match):
+   ```
+   sudo ssh-keygen -lF '[102.221.32.220]:PORT'
+   ```
+4. Settings and the nightly hook on the main server:
+   ```
+   printf 'OFFSITE_HOST=102.221.32.220\nOFFSITE_PORT=PORT\nOFFSITE_USER=acisi-backup\n' | sudo tee /etc/acisi/backup-offsite.conf
+   sudo install -m 700 /opt/acisi/app/deploy/backup/offsite-copy.sh /etc/acisi/backup-offsite.sh
+   ```
+5. Test it now:
+   ```
+   sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 10 --no-pager
+   ```
+   It should end with "Off-server copy to 102.221.32.220: 2 file(s) sent"
+   (3 once patients upload files) and "Off-server copy done". Ten minutes
+   later, on Angani: `sudo cat /srv/acisi-backups/STATUS` shows the file and `OK`.
+6. Remove the main server's admin access to Angani (on Angani, as ADMIN):
+   ```
+   sed -i '/ acisi-offsite$/d' ~/.ssh/authorized_keys
+   ```
+   For a later rebuild test, add it back for the test, then remove it again.
+
+### Checks
+
+- Main server, last successful copy: `cat /var/lib/acisi-offsite/last-ok`
+- Angani: `sudo cat /srv/acisi-backups/STATUS` (says `WARNING` if no new
+  database backup has arrived for 26 hours) and `sudo ls -lh /srv/acisi-backups/vault`
+- A failed copy fails the whole backup job: `systemctl --failed` on the
+  main server lists `acisi-backup.service`. The local backup is still made.
+- Monthly practice restore from the Angani copy: copy the newest
+  `acisi-db-*.dump.age` from the vault to the main server and run
+  `sudo acisi-restore-test /path/to/that/file`.
+
 ## Full rebuild test on the Angani server (fills the RTO blanks)
 
 Measures how long it takes to rebuild ACISI from nothing on a new server in
@@ -546,8 +633,9 @@ again holds only encrypted backups. Takes about 30 to 60 minutes.
 You need: SSH into the Angani server working (its custom port from Angani,
 ticket ANG-022788), and the backup private key (kept offline).
 
-**A. Let the main server reach the Angani server** (once; the nightly
-off-server copy uses the same key later). Replace `PORT` and `USER` with
+**A. Let the main server reach the Angani server** (only for the test;
+remove it afterwards as in "Off-server backup copy (Angani)" step B6: the
+nightly copy uses its own add-only key). Replace `PORT` and `USER` with
 Angani's details.
 
 1. On the main server (`ssh acisi`), make a key for root and show the public half:
@@ -780,10 +868,9 @@ age -d -i "$KEY" /var/backups/acisi/acisi-files-<date>.tar.age | tar -C /var/lib
 chown -R acisi:acisi /var/lib/acisi/uploads
 ```
 
-**Off-server copy (prepared, NOT enabled):** HostAfrica's backup add-on will be
-added before real patient data. If it snapshots the whole server, nothing else
-is needed. If it provides an SSH/SFTP destination, enable the hook in
-`deploy/backup/offsite-hook.example.sh`. The destination **must be in Kenya**.
+**Off-server copy:** each night's encrypted files also go to the ACISI
+backup server at Angani (Nairobi). Set up and checks: "Off-server backup
+copy (Angani)" below.
 
 ### Install or update the backup job
 
