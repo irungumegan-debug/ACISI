@@ -24,7 +24,19 @@ export const SITEMAP_PAGES: Readonly<Record<string, PageSeo>> = {
   '/': {
     title: 'ACISI',
     description:
-      'Healthcare, within reach. Check-in, health records, prescriptions and payments in one place, on your phone.',
+      'ACISI makes ACISI QMS, queue management on the patient’s own phone, and ACISI Healthcare, the whole clinic visit on one record.',
+    index: true,
+  },
+  '/qms': {
+    title: 'ACISI QMS – Queue management on the patient’s phone',
+    description:
+      'Patients scan a QR code, get a number and follow their place in line on their own phone, with an SMS when it is their turn. Works next to your existing hospital system.',
+    index: true,
+  },
+  '/healthcare': {
+    title: 'ACISI Healthcare – The whole clinic visit on one record',
+    description:
+      'Check-in, the queue, doctor’s notes, prescriptions, lab results and payments, for patients, doctors and clinic staff, without the paper files.',
     index: true,
   },
   '/about': {

@@ -8,13 +8,16 @@ import { Logo } from '../components/Logo';
  * Transparent over the home hero, solid navy once the page scrolls (and on
  * every other page). Below 860px the links move into a slide-in panel.
  */
+/** Pages that open with a full navy hero, where the header starts transparent. */
+const HERO_PAGES = ['/', '/qms', '/healthcare'];
+
 export function MarketingLayout() {
   const location = useLocation();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const overHero = location.pathname === '/' && !scrolled;
+  const overHero = HERO_PAGES.includes(location.pathname) && !scrolled;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -60,6 +63,12 @@ export function MarketingLayout() {
             <Logo />
           </Link>
           <nav className="site-nav" aria-label="Main">
+            <NavLink className={navClass} to="/qms">
+              ACISI QMS
+            </NavLink>
+            <NavLink className={navClass} to="/healthcare">
+              ACISI Healthcare
+            </NavLink>
             <NavLink className={navClass} to="/about">
               About
             </NavLink>
@@ -101,6 +110,8 @@ export function MarketingLayout() {
           <nav className="mobile-menu-links" aria-label="Mobile">
             {[
               ['/', 'Home'],
+              ['/qms', 'ACISI QMS'],
+              ['/healthcare', 'ACISI Healthcare'],
               ['/about', 'About'],
               ['/contact', 'Contact Us'],
             ].map(([to, label]) => (
@@ -118,7 +129,7 @@ export function MarketingLayout() {
               Sign Up
             </Link>
           </div>
-          <p className="mobile-menu-motto">Healthcare, within reach.</p>
+          <p className="mobile-menu-motto">Within reach.</p>
         </div>
       </div>
 
@@ -169,10 +180,15 @@ export function ContentLayout() {
         <div className="footer-inner">
           <div className="footer-brand">
             <Logo size={36} />
-            <p className="footer-motto">Healthcare, within reach.</p>
-            <p className="footer-blurb">Check-in, records, prescriptions and payments, in one place.</p>
+            <p className="footer-motto">Within reach.</p>
+            <p className="footer-blurb">Software that brings people and the services they depend on closer together.</p>
           </div>
           <div className="footer-cols">
+            <div>
+              <p className="footer-heading">Products</p>
+              <Link to="/qms">ACISI QMS</Link>
+              <Link to="/healthcare">ACISI Healthcare</Link>
+            </div>
             <div>
               <p className="footer-heading">ACISI</p>
               <Link to="/about">About</Link>
@@ -193,7 +209,7 @@ export function ContentLayout() {
         </div>
         <div className="footer-bottom">
           <span className="gold-rule" aria-hidden />
-          <p>© {new Date().getFullYear()} ACISI. A records and admin system for clinics, not a healthcare provider.</p>
+          <p>© {new Date().getFullYear()} ACISI. Software for clinics; not a healthcare provider.</p>
         </div>
       </footer>
     </>

@@ -3,6 +3,15 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-04: Public website: ACISI with two products
+
+No app, database or data change. acisi.co.ke now presents ACISI as the
+company, with two products: ACISI QMS (new page /qms) and ACISI
+Healthcare (the old home page, now /healthcare). The home page, menu,
+footer, Google titles and descriptions, sitemap and link-preview image
+no longer say "Clinic management for Kenya". Patient, staff and owner
+screens are unchanged.
+
 ## 2026-12-04: Off-server backup copy to Angani (ready to install)
 
 No app or database change. Each night's encrypted backup can be copied to

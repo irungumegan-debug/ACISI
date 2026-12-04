@@ -1590,7 +1590,8 @@ a.contact-card:hover {
 }
 .footer-cols {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
   gap: 24px;
 }
 .footer-cols > div {
@@ -1968,6 +1969,301 @@ a.contact-card:hover {
 }
 
 /* ---------- responsive ---------- */
+/* ---------- ACISI home: brand hero + products ---------- */
+.hero-brand {
+  min-height: min(88svh, 860px);
+}
+.hero-brand-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.brand-title {
+  margin: 22px 0 18px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(64px, 11vw, 148px);
+  line-height: 0.95;
+  letter-spacing: 0.06em;
+  background: var(--gold-foil-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.brand-rule {
+  width: min(360px, 70vw);
+  margin-bottom: 20px;
+}
+.brand-motto {
+  margin: 0 0 18px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(18px, 2vw, 22px);
+  letter-spacing: 0.04em;
+  color: var(--gold-300);
+}
+.brand-sub {
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 34px;
+}
+.brand-actions {
+  justify-content: center;
+}
+.center-lede {
+  margin: 0 auto;
+}
+.products {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+.product-card {
+  --accent: var(--gold-500);
+  --accent-ink: var(--gold-700);
+  --accent-tint: var(--gold-tint);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 36px 34px 32px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  color: var(--ink-900);
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+.product-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 5px;
+  background: var(--accent);
+}
+.product-card::after {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  right: -100px;
+  top: -100px;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  z-index: 0;
+}
+.product-card > * {
+  position: relative;
+  z-index: 1;
+}
+.product-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+}
+.product-card.tone-teal {
+  --accent: var(--info-solid);
+  --accent-ink: var(--info);
+  --accent-tint: var(--info-tint);
+}
+.product-card h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.product-tagline {
+  margin: 0 0 14px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.product-text {
+  margin: 0 0 18px;
+  color: var(--ink-700);
+}
+.product-card ul {
+  margin: 0 0 28px;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink-700);
+  font-size: 15.5px;
+}
+.product-card li::marker {
+  color: var(--accent);
+}
+.product-link {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+/* ---------- ACISI QMS page ---------- */
+.gold-text-dark {
+  color: var(--gold-700);
+}
+.steps-light .step-icon {
+  box-shadow:
+    0 0 0 8px var(--cream-100),
+    0 0 30px -4px rgba(230, 192, 104, 0.35);
+}
+.steps-light .step h3 {
+  color: var(--ink-900);
+}
+.steps-light .step p {
+  color: var(--ink-500);
+}
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+}
+.feature {
+  padding: 26px 24px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--navy-line);
+  background: rgba(255, 255, 255, 0.03);
+}
+.feature h3 {
+  margin: 16px 0 8px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18.5px;
+}
+.feature p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--on-navy-muted);
+}
+.ticket-phone-wrap {
+  display: flex;
+  justify-content: center;
+}
+.ticket-phone {
+  position: relative;
+  width: 300px;
+  padding: 14px;
+  border-radius: 44px;
+  background: linear-gradient(160deg, #222c4f, #0b1027);
+  border: 1px solid rgba(230, 192, 104, 0.35);
+  box-shadow:
+    0 40px 80px -30px rgba(0, 0, 0, 0.8),
+    0 0 60px -10px rgba(230, 192, 104, 0.25);
+  transform: rotate(-3deg);
+}
+.ticket-phone-notch {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  width: 90px;
+  height: 22px;
+  margin-left: -45px;
+  border-radius: 12px;
+  background: #05081a;
+  z-index: 2;
+}
+.ticket-screen {
+  border-radius: 32px;
+  background: #f1f4f9;
+  padding: 54px 16px 20px;
+  color: #0f1530;
+  text-align: center;
+}
+.ticket-clinic {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b6478;
+}
+.ticket-card {
+  border-radius: 20px;
+  background: #fff;
+  padding: 18px 14px;
+  box-shadow: 0 6px 20px -10px rgba(15, 21, 48, 0.35);
+}
+.ticket-label {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #5b6478;
+}
+.ticket-number {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 58px;
+  line-height: 1.05;
+  color: #0a0f24;
+}
+.ticket-for {
+  margin: 4px 0 12px;
+  font-size: 14px;
+}
+.ticket-ahead {
+  border-radius: 14px;
+  background: #fbf3df;
+  padding: 10px;
+  font-size: 14px;
+  color: #8a6414;
+}
+.ticket-ahead span {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.ticket-small {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #5b6478;
+}
+.ticket-called {
+  margin-top: 12px;
+  background: #0d7a55;
+  color: #fff;
+}
+.ticket-called .ticket-small {
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 2px;
+}
+.ticket-called-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+}
+.ticket-room {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 26px;
+}
+@media (max-width: 960px) {
+  .products,
+  .feature-grid {
+    grid-template-columns: 1fr;
+  }
+  .ticket-phone {
+    transform: none;
+  }
+}
+@media (min-width: 641px) and (max-width: 960px) {
+  .feature-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 1080px) {
   .values {
     grid-template-columns: repeat(3, 1fr);
