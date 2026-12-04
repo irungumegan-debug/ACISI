@@ -170,7 +170,7 @@ export function ContentLayout() {
           <div className="footer-brand">
             <Logo size={36} />
             <p className="footer-motto">Healthcare, within reach.</p>
-            <p className="footer-blurb">Check-in, records, prescriptions and payments for small clinics in Kenya, in one place.</p>
+            <p className="footer-blurb">Check-in, records, prescriptions and payments, in one place.</p>
           </div>
           <div className="footer-cols">
             <div>

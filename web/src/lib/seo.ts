@@ -22,21 +22,21 @@ export interface PageSeo {
  */
 export const SITEMAP_PAGES: Readonly<Record<string, PageSeo>> = {
   '/': {
-    title: 'ACISI – Clinic management for Kenya',
+    title: 'ACISI',
     description:
-      'One system for patients, doctors and clinic staff: check-in, records, prescriptions and payments, without the paper files.',
+      'Healthcare, within reach. Check-in, health records, prescriptions and payments in one place, on your phone.',
     index: true,
   },
   '/about': {
-    title: 'About ACISI – Clinic management for Kenya',
+    title: 'About ACISI',
     description:
-      'Why ACISI exists: one shared record for each clinic visit, from check-in to checkout, for patients, doctors and clinic staff in Kenya.',
+      'Why ACISI exists: one shared record for each visit, from check-in to checkout, for patients, doctors and the people who care for them.',
     index: true,
   },
   '/contact': {
     title: 'Contact ACISI – Book a demo',
     description:
-      'Questions about ACISI, or want a demo for your clinic? Email or call us. Support Mon–Fri 8am–6pm and weekends 10am–5pm EAT.',
+      'Questions about ACISI, or want a demo? Email or call us. Support Mon–Fri 8am–6pm and weekends 10am–5pm EAT.',
     index: true,
   },
   '/privacy': {

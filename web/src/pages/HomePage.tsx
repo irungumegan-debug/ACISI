@@ -56,7 +56,7 @@ export function HomePage() {
         <div className="hero-inner">
           <div className="hero-copy">
             <p className="pill">
-              <Hospital size={15} aria-hidden /> Clinic management for Kenya
+              <Hospital size={15} aria-hidden /> Healthcare, within reach
             </p>
             <h1 id="hero-title" className="hero-title">
               <span>One system</span>
@@ -66,7 +66,6 @@ export function HomePage() {
               Patients, doctors and clinic staff, connected in one place. Check-in, records, prescriptions and payments,
               without the paper files.
             </p>
-            <p className="hero-motto">Healthcare, within reach.</p>
             <div className="hero-actions">
               <Link className="btn btn-gold btn-lg" to="/contact">
                 Book a demo <ArrowRight size={18} aria-hidden />
