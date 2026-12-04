@@ -103,10 +103,17 @@ This removes only finished jobs, never logins or jobs still waiting.
 ## Updating the app (after a pull request is merged)
 
 ```
-sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
 sudo systemctl restart acisi
 sleep 15; curl -s https://acisi.co.ke/healthz; echo
 ```
+
+`NODE_OPTIONS=--max-old-space-size=1536` lets the build use the swap: with
+1 GB of RAM, Node's default limit (about 460 MB) is too small since the
+4 Dec 2026 release, and the build stops with "JavaScript heap out of
+memory" (exit code 134) while the old version keeps running. After every
+update, check the new version really runs (for example the check in the
+release's section).
 
 Database migrations run automatically on start (`prisma migrate deploy`).
 If the service files in `deploy/` changed, copy them again (see "Install
@@ -129,7 +136,7 @@ release is merged. Each command is safe to copy as-is.
    accounts can be restricted over unpaid fees.
 3. **Update the app** (this also runs the database migration on start):
    ```
-   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
    sudo systemctl restart acisi
    sleep 15; curl -s https://acisi.co.ke/healthz; echo
    sudo journalctl -u acisi -n 30 --no-pager | grep -i -E "migration|error" || true
@@ -186,7 +193,7 @@ See `CHANGELOG.md` (D1–D5). No settings change.
 1. **Backup first:** `sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 5 --no-pager`
 2. **Update the app** (runs migration `20261103090000_signup_verify_phone_first` on start):
    ```
-   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
    sudo systemctl restart acisi
    sleep 15; curl -s https://acisi.co.ke/healthz; echo
    sudo journalctl -u acisi -n 30 --no-pager | grep -i -E "migration|error" || true
@@ -220,7 +227,7 @@ reports and photos of paper records. Files are stored on this server only.
    ```
 3. **Update the app** (runs migration `20261114090000_patient_files` on start):
    ```
-   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
    sudo install -m 644 /opt/acisi/app/deploy/systemd/acisi.service /etc/systemd/system/acisi.service
    sudo systemctl daemon-reload
    sudo systemctl restart acisi
@@ -259,7 +266,7 @@ See `CHANGELOG.md` (L1 to L9). No settings change.
 1. **Backup first:** `sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 5 --no-pager`
 2. **Update the app** (runs migration `20261114100000_lab_orders` on start):
    ```
-   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
    sudo systemctl restart acisi
    sleep 15; curl -s https://acisi.co.ke/healthz; echo
    sudo journalctl -u acisi -n 30 --no-pager | grep -i -E "migration|error" || true
@@ -298,7 +305,7 @@ update, or the app will refuse to start.
    backups. Never change or remove it.
 3. **Update the app** (runs migration `20261114120000_audit_log_tamper_resistant`):
    ```
-   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && npm run build'
+   sudo -u acisi -H bash -c 'cd /opt/acisi/app && git pull && npm ci && NODE_OPTIONS=--max-old-space-size=1536 npm run build'
    sudo systemctl restart acisi
    sleep 15; curl -s https://acisi.co.ke/healthz; echo
    sudo journalctl -u acisi -n 30 --no-pager | grep -i -E "migration|error|DATA_ENCRYPTION_KEY" || true
@@ -711,8 +718,11 @@ normal ACISI clinic. How it works: `docs/QMS.md`.
 
 1. Backup first: `sudo systemctl start acisi-backup && sudo journalctl -u acisi-backup -n 5 --no-pager`
 2. Update the app as in "Updating the app" above.
-3. Check: `curl -s -o /dev/null -w "%{http_code}\n" https://acisi.co.ke/api/qms/t/abcdefgh`
-   should print `404` (the queue API answers; that ticket doesn't exist).
+3. Check: `curl -s https://acisi.co.ke/api/qms/t/abcdefgh; echo`
+   should print `{"error":"This ticket link is not valid."}` (the queue
+   API answers; that ticket doesn't exist). "Cannot GET /api/qms/..." means
+   the old version is still running: check `sudo -u acisi git -C
+   /opt/acisi/app log --oneline -1`, the build output and the restart.
 
 No settings to add: the queue is off for every clinic until you switch it on.
 

@@ -4,6 +4,8 @@ import { MarketingLayout, ContentLayout } from './layouts/MarketingLayout';
 import { PatientLayout } from './layouts/PatientLayout';
 import { RouteSeo } from './components/RouteSeo';
 import { HomePage } from './pages/HomePage';
+import { HealthcarePage } from './pages/HealthcarePage';
+import { QmsPage } from './pages/QmsPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { SignupPage } from './pages/SignupPage';
@@ -22,6 +24,8 @@ export function App() {
           <Route element={<MarketingLayout />}>
             <Route element={<ContentLayout />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/qms" element={<QmsPage />} />
+              <Route path="/healthcare" element={<HealthcarePage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/privacy" element={<LegalPage document="privacy" />} />

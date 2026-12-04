@@ -22,21 +22,33 @@ export interface PageSeo {
  */
 export const SITEMAP_PAGES: Readonly<Record<string, PageSeo>> = {
   '/': {
-    title: 'ACISI – Clinic management for Kenya',
+    title: 'ACISI',
     description:
-      'One system for patients, doctors and clinic staff: check-in, records, prescriptions and payments, without the paper files.',
+      'ACISI makes ACISI QMS, queue management on the patient’s own phone, and ACISI Healthcare, the whole clinic visit on one record.',
+    index: true,
+  },
+  '/qms': {
+    title: 'ACISI QMS – Queue management on the patient’s phone',
+    description:
+      'Patients scan a QR code, get a number and follow their place in line on their own phone, with an SMS when it is their turn. Works next to your existing hospital system.',
+    index: true,
+  },
+  '/healthcare': {
+    title: 'ACISI Healthcare – The whole clinic visit on one record',
+    description:
+      'Check-in, the queue, doctor’s notes, prescriptions, lab results and payments, for patients, doctors and clinic staff, without the paper files.',
     index: true,
   },
   '/about': {
-    title: 'About ACISI – Clinic management for Kenya',
+    title: 'About ACISI',
     description:
-      'Why ACISI exists: one shared record for each clinic visit, from check-in to checkout, for patients, doctors and clinic staff in Kenya.',
+      'Why ACISI exists: one shared record for each visit, from check-in to checkout, for patients, doctors and the people who care for them.',
     index: true,
   },
   '/contact': {
     title: 'Contact ACISI – Book a demo',
     description:
-      'Questions about ACISI, or want a demo for your clinic? Email or call us. Support Mon–Fri 8am–6pm and weekends 10am–5pm EAT.',
+      'Questions about ACISI, or want a demo? Email or call us. Support Mon–Fri 8am–6pm and weekends 10am–5pm EAT.',
     index: true,
   },
   '/privacy': {
