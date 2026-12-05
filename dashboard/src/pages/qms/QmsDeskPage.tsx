@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { BellRing, CornerDownRight, LogOut, Megaphone, PhoneOff, RotateCcw, Send, UserX } from 'lucide-react';
-import { qmsApi, QmsDeskStatus, QmsDeskView, QmsServicePoint } from '../../lib/api';
+import { BellRing, CornerDownRight, LogOut, Megaphone, MessageSquareHeart, PhoneOff, RotateCcw, Send, UserX } from 'lucide-react';
+import { qmsApi, QmsDeskStatus, QmsDeskView, QmsRoomInsight, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { agoText, DESK_STATUS_LABEL, errorText, minutesText, Notice, usePolling } from './qmsShared';
+import { AspectScorecard, Findings, RatingBars, StrengthsAndFixes, Trend } from './qmsInsight';
 
 /**
  * "My desk": where a staff member (front desk, nurse, doctor, lab, cashier)
@@ -163,7 +164,52 @@ export function QmsDeskPage() {
           )}
         </Card>
       </div>
+      <RoomInsightCard servicePointId={desk.servicePointId} />
     </>
+  );
+}
+
+/** "Your room this week": how patients rated this room over the last 7 days. About the room, never one person. */
+function RoomInsightCard({ servicePointId }: { servicePointId: string }) {
+  const [insight, setInsight] = useState<QmsRoomInsight | null | undefined>(undefined);
+  useEffect(() => {
+    setInsight(undefined);
+    qmsApi
+      .roomInsight(servicePointId)
+      .then((r) => setInsight(r.insight))
+      .catch(() => setInsight(null));
+  }, [servicePointId]);
+  if (!insight) return null;
+  return (
+    <div className="mt-5">
+      <Card title={`${insight.name}: what patients said this week`} icon={MessageSquareHeart}>
+        {insight.answers === 0 ? (
+          <p className="text-sm text-ink-500">No feedback for this room in the last 7 days yet.</p>
+        ) : (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+              <p>
+                <span className="font-display text-4xl font-bold text-navy-900">{insight.avgRating}</span>
+                <span className="ml-1 text-sm text-ink-500">/ 5 from {insight.answers} patients</span>
+              </p>
+              <Trend now={insight.avgRating} before={insight.previousAvgRating} />
+              <p className="text-sm text-ink-500">
+                Average wait {minutesText(insight.avgWaitMinutes)} · time with staff {minutesText(insight.avgServiceMinutes)}
+              </p>
+            </div>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <RatingBars distribution={insight.distribution} />
+              <AspectScorecard aspects={insight.aspects} answers={insight.answers} />
+            </div>
+            <StrengthsAndFixes strengths={insight.strengths} toImprove={insight.toImprove} />
+            <Findings items={insight.findings} />
+            <p className="text-xs text-ink-500">
+              The whole room&apos;s feedback over the last 7 days ({insight.from} to {insight.to}), not about one person. Comments stay with the clinic admin.
+            </p>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 

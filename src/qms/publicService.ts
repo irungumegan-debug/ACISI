@@ -1,6 +1,6 @@
 import { prisma } from '../db/prisma';
 import { recordAuditEvent } from '../services/auditService';
-import { QMS_FEEDBACK_DAYS, QMS_FEEDBACK_TAG_KEYS, QMS_FEEDBACK_TAGS } from './constants';
+import { QMS_ASPECTS, QMS_FEEDBACK_DAYS, QMS_FEEDBACK_MAX_ROOMS, QMS_GOT_HELP, QMS_ROOM_TYPES, QmsAspect, QmsGotHelp, roomType } from './constants';
 import { ticketLabel } from './smsText';
 import { availableStaffIds, peopleAhead, QmsError } from './ticketService';
 import { alertsForFeedback } from './alertService';
@@ -21,7 +21,36 @@ export interface PublicTicketView {
   /** Nobody is serving this line right now (break, away or not started). */
   staffAway: boolean;
   calledTo: string | null;
-  feedback: { canGive: boolean; given: boolean; tags: { key: string; label: string }[] };
+  feedback: { canGive: boolean; given: boolean; rooms: FeedbackRoomQuestion[] };
+}
+
+/** One room of the visit the patient is asked about, with that room type's aspects. */
+export interface FeedbackRoomQuestion {
+  servicePointId: string;
+  name: string;
+  kind: string;
+  aspects: { key: string; label: string }[];
+}
+
+/** The rooms where the patient was actually seen, in the order of the visit. */
+async function roomsVisited(ticketId: string): Promise<FeedbackRoomQuestion[]> {
+  const steps = await prisma.qmsTicketStep.findMany({
+    where: { ticketId, calledAt: { not: null }, NOT: { outcome: { in: ['NO_SHOW', 'CANCELLED'] } } },
+    orderBy: { calledAt: 'asc' },
+    include: { servicePoint: { select: { id: true, name: true, kind: true } } },
+  });
+  const seen = new Map<string, FeedbackRoomQuestion>();
+  for (const s of steps) {
+    if (seen.has(s.servicePointId)) continue;
+    const kind = roomType(s.servicePoint.kind);
+    seen.set(s.servicePointId, {
+      servicePointId: s.servicePointId,
+      name: s.servicePoint.name,
+      kind,
+      aspects: QMS_ROOM_TYPES[kind].aspects.map((key) => ({ key, label: QMS_ASPECTS[key].label })),
+    });
+  }
+  return [...seen.values()].slice(0, QMS_FEEDBACK_MAX_ROOMS);
 }
 
 async function findByCode(code: string) {
@@ -37,6 +66,7 @@ export async function publicTicketView(code: string): Promise<PublicTicketView |
   if (!t || !t.clinic.qmsEnabled) return null;
   const waiting = t.status === 'WAITING';
   const staffAway = waiting ? (await availableStaffIds(t.clinicId, t.servicePointId)).size === 0 : false;
+  const canGive = t.status === 'DONE' && !t.feedback && feedbackOpen(t.closedAt);
   return {
     clinicName: t.clinic.name,
     ticket: ticketLabel(t.number),
@@ -46,9 +76,9 @@ export async function publicTicketView(code: string): Promise<PublicTicketView |
     staffAway,
     calledTo: t.status === 'CALLED' ? t.calledDeskLabel : null,
     feedback: {
-      canGive: t.status === 'DONE' && !t.feedback && feedbackOpen(t.closedAt),
+      canGive,
       given: Boolean(t.feedback),
-      tags: QMS_FEEDBACK_TAG_KEYS.map((key) => ({ key, label: QMS_FEEDBACK_TAGS[key] })),
+      rooms: canGive ? await roomsVisited(t.id) : [],
     },
   };
 }
@@ -57,23 +87,72 @@ function feedbackOpen(closedAt: Date | null): boolean {
   return Boolean(closedAt && Date.now() - closedAt.getTime() < QMS_FEEDBACK_DAYS * 86400000);
 }
 
-export async function submitFeedback(code: string, input: { rating: number; tags: string[]; comment?: string | null }): Promise<void> {
+export interface FeedbackInput {
+  rating: number;
+  comment?: string | null;
+  gotHelp?: string | null;
+  recommend?: number | null;
+  rooms?: { servicePointId: string; rating: number; praise?: string[]; issues?: string[] }[];
+}
+
+export async function submitFeedback(code: string, input: FeedbackInput): Promise<void> {
   const t = await findByCode(code);
   if (!t || !t.clinic.qmsEnabled) throw new QmsError('This link is not valid.', 404);
   if (t.status !== 'DONE') throw new QmsError('Feedback opens once your visit is finished.');
   if (t.feedback) throw new QmsError('Thank you, your feedback was already received.', 409);
   if (!feedbackOpen(t.closedAt)) throw new QmsError(`Feedback closes ${QMS_FEEDBACK_DAYS} days after the visit.`);
   if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) throw new QmsError('Choose a rating from 1 to 5.');
-  const tags = [...new Set(input.tags)].filter((x) => (QMS_FEEDBACK_TAG_KEYS as string[]).includes(x));
+  const gotHelp = input.gotHelp && (QMS_GOT_HELP as readonly string[]).includes(input.gotHelp) ? (input.gotHelp as QmsGotHelp) : null;
+  const recommend = Number.isInteger(input.recommend) && input.recommend! >= 0 && input.recommend! <= 10 ? input.recommend! : null;
   const comment = input.comment?.trim().slice(0, 1000) || null;
+
+  // Only rooms of this visit, only that room type's aspects, and an aspect
+  // can't be both praise and a complaint (a complaint wins).
+  const visited = new Map((await roomsVisited(t.id)).map((r) => [r.servicePointId, r]));
+  const rooms: { servicePointId: string; rating: number; praise: QmsAspect[]; issues: QmsAspect[] }[] = [];
+  for (const r of input.rooms ?? []) {
+    const room = visited.get(r.servicePointId);
+    if (!room || rooms.some((x) => x.servicePointId === r.servicePointId)) continue;
+    if (!Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5) continue;
+    const allowed = new Set(room.aspects.map((a) => a.key));
+    const issues = [...new Set(r.issues ?? [])].filter((k) => allowed.has(k)) as QmsAspect[];
+    const praise = [...new Set(r.praise ?? [])].filter((k) => allowed.has(k) && !issues.includes(k as QmsAspect)) as QmsAspect[];
+    rooms.push({ servicePointId: r.servicePointId, rating: r.rating, praise, issues });
+  }
+
   let created;
   try {
-    created = await prisma.qmsFeedback.create({ data: { clinicId: t.clinicId, ticketId: t.id, rating: input.rating, tags, qmsComment: comment } });
+    created = await prisma.qmsFeedback.create({
+      data: {
+        clinicId: t.clinicId,
+        ticketId: t.id,
+        rating: input.rating,
+        tags: [],
+        gotHelp,
+        recommend,
+        qmsComment: comment,
+        rooms: { create: rooms.map((r) => ({ clinicId: t.clinicId, ...r })) },
+      },
+    });
   } catch {
     throw new QmsError('Thank you, your feedback was already received.', 409);
   }
-  await recordAuditEvent({ actorType: 'SYSTEM', clinicId: t.clinicId, action: 'QMS_FEEDBACK_RECEIVED', entityType: 'QmsTicket', entityId: t.id, metadata: { rating: input.rating, tags, withComment: Boolean(comment) } });
-  await alertsForFeedback({ clinicId: t.clinicId, ticketId: t.id, rating: created.rating, tags: created.tags, qmsComment: comment });
+  await recordAuditEvent({
+    actorType: 'SYSTEM',
+    clinicId: t.clinicId,
+    action: 'QMS_FEEDBACK_RECEIVED',
+    entityType: 'QmsTicket',
+    entityId: t.id,
+    metadata: { rating: input.rating, roomsRated: rooms.length, gotHelp, recommend, withComment: Boolean(comment) },
+  });
+  await alertsForFeedback({
+    clinicId: t.clinicId,
+    ticketId: t.id,
+    rating: created.rating,
+    qmsComment: comment,
+    gotHelp,
+    rooms: rooms.map((r) => ({ servicePointId: r.servicePointId, name: visited.get(r.servicePointId)!.name, rating: r.rating, issues: r.issues })),
+  });
 }
 
 /** The clinic behind a QR poster code, if its queue is on. */

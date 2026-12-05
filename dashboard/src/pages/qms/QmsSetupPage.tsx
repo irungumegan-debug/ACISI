@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Printer, QrCode, Route } from 'lucide-react';
+import { ArrowDown, ArrowUp, MessageSquareText, Plus, Printer, QrCode, Route } from 'lucide-react';
 import { qmsApi, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { errorText, Notice } from './qmsShared';
@@ -7,13 +7,17 @@ import { errorText, Notice } from './qmsShared';
 /** Admin: the service points (lines) and the route between them, and the QR poster. */
 export function QmsSetupPage() {
   const [points, setPoints] = useState<QmsServicePoint[] | null>(null);
+  const [roomTypes, setRoomTypes] = useState<{ key: string; label: string; asks: string[] }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = () =>
     qmsApi
       .servicePoints()
-      .then((r) => setPoints(r.servicePoints))
+      .then((r) => {
+        setPoints(r.servicePoints);
+        setRoomTypes(r.roomTypes);
+      })
       .catch((err) => setError(errorText(err)));
   useEffect(() => {
     void load();
@@ -56,14 +60,14 @@ export function QmsSetupPage() {
         <div className="space-y-5">
           <Card title="Service points" icon={Route} bodyClassName="p-0">
             <p className="px-5 pt-4 text-sm text-ink-500">
-              New tickets start at the first active one. "Then" is where <strong>Done</strong> sends the patient; leave it empty where the visit usually ends.
+              New tickets start at the first active one. "Then" is where <strong>Done</strong> sends the patient; leave it empty where the visit usually ends. The <strong>room type</strong> decides what patients are asked about that room in their feedback.
             </p>
             {!points ? (
               <div className="p-5"><SkeletonList rows={3} /></div>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100">
                 {points.map((p, i) => (
-                  <li key={p.id} className={`grid gap-3 px-5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center ${p.isActive ? '' : 'opacity-60'}`}>
+                  <li key={p.id} className={`grid gap-3 px-5 py-3 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center ${p.isActive ? '' : 'opacity-60'}`}>
                     <div className="flex gap-1">
                       <button type="button" aria-label={`Move ${p.name} up`} disabled={busy || i === 0} className="rounded-lg p-1.5 text-ink-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => moveBy(i, -1)}>
                         <ArrowUp size={16} aria-hidden />
@@ -73,6 +77,17 @@ export function QmsSetupPage() {
                       </button>
                     </div>
                     <NameEditor point={p} disabled={busy} onSave={(name) => change(() => qmsApi.updateServicePoint(p.id, { name }))} />
+                    <select
+                      aria-label={`Room type of ${p.name}`}
+                      className={`${field.input} min-h-9 py-1.5`}
+                      disabled={busy}
+                      value={p.kind}
+                      onChange={(e) => change(() => qmsApi.updateServicePoint(p.id, { kind: e.target.value }))}
+                    >
+                      {roomTypes.map((t) => (
+                        <option key={t.key} value={t.key}>{t.label}</option>
+                      ))}
+                    </select>
                     <label className="flex items-center gap-2 text-sm text-ink-500">
                       Then
                       <select
@@ -112,7 +127,24 @@ export function QmsSetupPage() {
             </p>
           )}
         </div>
-        <PosterCard />
+        <div className="space-y-5">
+          <PosterCard />
+          {roomTypes.length > 0 && (
+            <Card title="Feedback questions by room type" icon={MessageSquareText}>
+              <p className="mb-3 text-sm text-ink-500">
+                After the visit, patients rate each room they went through and tap what went well and what could be better from that room&apos;s list.
+              </p>
+              <dl className="space-y-2 text-sm">
+                {roomTypes.map((t) => (
+                  <div key={t.key}>
+                    <dt className="font-semibold text-navy-900">{t.label}</dt>
+                    <dd className="text-ink-500">{t.asks.join(' · ')}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );

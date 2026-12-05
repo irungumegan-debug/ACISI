@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, MessageSquareText, Star } from 'lucide-react';
+import { BarChart3, CheckCircle2, HeartHandshake, Lightbulb, MessageSquareText, Star } from 'lucide-react';
 import { qmsApi, QmsFeedbackItem, QmsReport, QmsServicePoint, QmsWeeklySummary } from '../../lib/api';
 import { btn, Card, field, PageHeader, SkeletonList, StatCard } from '../../components/ui';
 import { addDays, errorText, kenyaToday, minutesText, Notice } from './qmsShared';
+import { AspectScorecard, BandTable, Findings, RatingBars, StrengthsAndFixes, Trend } from './qmsInsight';
 
 type Tab = 'week' | 'report' | 'feedback';
 
@@ -129,80 +130,175 @@ function ReportTab() {
   );
 }
 
-function ReportView({ report, previousAvgRating }: { report: QmsReport; previousAvgRating?: number | null }) {
+const GOT_HELP_LABEL = { YES: 'Got the help they came for', PARTLY: 'Partly got the help', NO: 'Did not get the help' } as const;
+
+function ReportView({ report }: { report: QmsReport; previousAvgRating?: number | null }) {
   const maxHour = Math.max(1, ...report.byHour.map((h) => h.tickets));
+  const help = report.gotHelp;
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Tickets" value={report.tickets} icon={BarChart3} tone="gold" hint={`${report.finished} finished, ${report.noShows} not here, ${report.cancelled} cancelled`} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard label="Patients" value={report.tickets} icon={BarChart3} tone="gold" hint={`${report.finished} finished, ${report.noShows} not here, ${report.cancelled} cancelled`} />
         <StatCard
-          label="Average rating"
+          label="Visit rating"
           value={report.avgRating ?? '-'}
           icon={Star}
           tone="success"
-          hint={previousAvgRating != null ? `Week before: ${previousAvgRating}` : 'Out of 5'}
+          hint={report.previousAvgRating != null ? `Period before: ${report.previousAvgRating}` : 'Out of 5, whole visit'}
         />
-        <StatCard label="Feedback" value={report.feedbackCount} icon={MessageSquareText} tone="info" hint={report.feedbackRate !== null ? `${report.feedbackRate}% of finished visits` : undefined} />
-        <StatCard label="Busiest" value={report.busiest ? report.busiest.weekday : '-'} icon={BarChart3} tone="blue" hint={report.busiest ? `${report.busiest.hour} (${report.busiest.tickets} tickets)` : undefined} />
+        <StatCard
+          label="Would recommend"
+          value={report.nps ? report.nps.score : '-'}
+          icon={HeartHandshake}
+          tone="blue"
+          hint={report.nps ? `${report.nps.promoters} keen, ${report.nps.detractors} unhappy of ${report.nps.answers}${report.previousNps !== null ? ` · before: ${report.previousNps}` : ''}` : 'Score from -100 to 100'}
+        />
+        <StatCard
+          label="Got the help they came for"
+          value={help ? `${Math.round((help.yes / help.answers) * 100)}%` : '-'}
+          icon={CheckCircle2}
+          tone="info"
+          hint={help ? `${help.partly} partly, ${help.no} no, of ${help.answers}` : undefined}
+        />
+        <StatCard label="Feedback" value={report.feedbackCount} icon={MessageSquareText} tone="warning" hint={report.feedbackRate !== null ? `${report.feedbackRate}% of finished visits` : undefined} />
       </div>
 
-      {report.topReasons.length > 0 && (
-        <Card title="What patients said could be better">
-          <ul className="space-y-1 text-sm text-ink-700">
-            {report.topReasons.map((r) => (
-              <li key={r.tag}>
-                <strong className="text-navy-900">{r.label}</strong>: {r.count}
-              </li>
-            ))}
-          </ul>
+      {(report.priorities.length > 0 || report.keepDoing.length > 0 || report.findings.length > 0) && (
+        <Card title="What the feedback says" icon={Lightbulb}>
+          <div className="space-y-4">
+            <Findings items={report.findings} />
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-500">Work on first</p>
+                {report.priorities.length ? (
+                  <ol className="space-y-3">
+                    {report.priorities.map((p, i) => (
+                      <li key={`${p.servicePointId}-${p.label}`} className="flex gap-3 text-sm">
+                        <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">{i + 1}</span>
+                        <span>
+                          <strong className="text-navy-900">
+                            {p.room}: {p.label.toLowerCase()}
+                          </strong>{' '}
+                          <span className="text-ink-500">
+                            ({p.count} patients, {p.share}%{p.ratingWith != null && p.ratingWithout != null ? `; rated ${p.ratingWith} vs ${p.ratingWithout}` : ''})
+                          </span>
+                          <span className="block text-ink-700">{p.suggestion}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-sm text-ink-500">No complaint comes up often enough yet.</p>
+                )}
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-500">Keep doing</p>
+                {report.keepDoing.length ? (
+                  <ul className="space-y-1.5 text-sm">
+                    {report.keepDoing.map((k) => (
+                      <li key={`${k.room}-${k.label}`}>
+                        <strong className="text-navy-900">
+                          {k.room}: {k.label.toLowerCase()}
+                        </strong>{' '}
+                        <span className="text-ink-500">
+                          ({k.count} patients, {k.share}%)
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-ink-500">Nothing stands out yet.</p>
+                )}
+              </div>
+            </div>
+            <p className="text-xs text-ink-500">
+              Worked out by fixed rules. A topic is named once at least 5 patients and 15% of a room&apos;s answers mention it; ranked by how often it comes up and how much it lowers the rating.
+            </p>
+          </div>
         </Card>
       )}
 
-      {report.points.map((p) => (
-        <Card key={p.servicePointId} title={p.name}>
-          <dl className="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
-            <Stat label="Served" value={p.served} />
-            <Stat label="Not here" value={p.noShows} />
-            <Stat label="Average wait" value={minutesText(p.avgWaitMinutes)} />
-            <Stat label="Median wait" value={minutesText(p.medianWaitMinutes)} />
-            <Stat label="Time with staff" value={minutesText(p.avgServiceMinutes)} />
-            <Stat label="Rating" value={p.avgRating !== null ? `${p.avgRating} (${p.ratings})` : '-'} />
-          </dl>
-          {p.waitBands.some((b) => b.answers > 0) && (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <caption className="mb-1 text-left text-xs font-semibold uppercase tracking-wider text-ink-500">Rating by how long they waited</caption>
-                <thead>
-                  <tr className="text-ink-500">
-                    <th className="py-1 pr-4 font-medium">Waited</th>
-                    <th className="py-1 pr-4 font-medium">Answers</th>
-                    <th className="py-1 font-medium">Average rating</th>
+      <Card title="Rooms at a glance" bodyClassName="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-ink-500">
+              <tr>
+                <th className="px-5 py-2 font-medium">Room</th>
+                <th className="px-3 py-2 text-right font-medium">Rating</th>
+                <th className="px-3 py-2 text-right font-medium">Answers</th>
+                <th className="px-3 py-2 text-right font-medium">Rated 1-2</th>
+                <th className="px-3 py-2 text-right font-medium">Avg wait</th>
+                <th className="px-3 py-2 text-right font-medium">With staff</th>
+                <th className="px-3 py-2 font-medium">Most praised</th>
+                <th className="px-5 py-2 font-medium">Most complaints</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.points.map((p) => {
+                const praised = [...p.aspects].sort((a, b) => b.praised - a.praised)[0];
+                const complained = [...p.aspects].sort((a, b) => b.complained - a.complained)[0];
+                return (
+                  <tr key={p.servicePointId} className="border-t border-slate-100">
+                    <td className="px-5 py-2 font-semibold text-navy-900">
+                      <a href={`#room-${p.servicePointId}`} className="hover:underline">
+                        {p.name}
+                      </a>
+                    </td>
+                    <td className="px-3 py-2 text-right">{p.avgRating ?? '-'}</td>
+                    <td className="px-3 py-2 text-right">{p.answers}</td>
+                    <td className={`px-3 py-2 text-right ${p.lowShare >= 20 ? 'font-semibold text-red-700' : ''}`}>{p.answers ? `${p.lowShare}%` : '-'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{minutesText(p.avgWaitMinutes)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{minutesText(p.avgServiceMinutes)}</td>
+                    <td className="px-3 py-2 text-emerald-800">{praised && praised.praised ? `${praised.label} (${praised.praised})` : '-'}</td>
+                    <td className="px-5 py-2 text-red-800">{complained && complained.complained ? `${complained.label} (${complained.complained})` : '-'}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {p.waitBands.map((b) => (
-                    <tr key={b.label} className="border-t border-slate-100">
-                      <td className="py-1 pr-4">{b.label}</td>
-                      <td className="py-1 pr-4">{b.answers}</td>
-                      <td className="py-1">{b.avgRating ?? '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {report.points.map((p) => (
+        <Card key={p.servicePointId} title={<span id={`room-${p.servicePointId}`}>{p.name}</span>}>
+          <div className="space-y-5">
+            <dl className="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+              <Stat label="Served" value={p.served} />
+              <Stat label="Not here" value={p.noShows} />
+              <Stat label="Average wait" value={minutesText(p.avgWaitMinutes)} />
+              <Stat label="Median wait" value={minutesText(p.medianWaitMinutes)} />
+              <Stat label="Time with staff" value={minutesText(p.avgServiceMinutes)} />
+              <div>
+                <dt className="text-xs text-ink-500">Rating ({p.answers} answers)</dt>
+                <dd className="font-semibold text-navy-900">{p.avgRating ?? '-'}</dd>
+                <dd>
+                  <Trend now={p.avgRating} before={p.previousAvgRating} />
+                </dd>
+              </div>
+            </dl>
+            {p.answers > 0 && (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <RatingBars distribution={p.distribution} />
+                <AspectScorecard aspects={p.aspects} answers={p.answers} />
+              </div>
+            )}
+            <StrengthsAndFixes strengths={p.strengths} toImprove={p.toImprove} />
+            <div className="grid gap-6 md:grid-cols-2">
+              <BandTable caption="Rating by how long they waited" head="Waited" bands={p.waitBands} />
+              <BandTable caption="Rating by time with staff" head="With staff" bands={p.serviceBands} />
             </div>
-          )}
-          {p.findings.length > 0 && (
-            <ul className="mt-4 list-disc space-y-1 rounded-xl bg-cream-100 py-3 pl-8 pr-4 text-sm text-ink-700">
-              {p.findings.map((f, i) => (
-                <li key={i}>{f}</li>
-              ))}
-            </ul>
-          )}
+            <Findings items={p.findings} />
+          </div>
         </Card>
       ))}
 
       {report.byHour.length > 0 && (
-        <Card title="Tickets by hour">
+        <Card title="Patients by hour">
+          {report.busiest && (
+            <p className="mb-3 text-sm text-ink-500">
+              Busiest: {report.busiest.weekday} {report.busiest.hour} ({report.busiest.tickets} patients).
+            </p>
+          )}
           <ul className="space-y-1.5">
             {report.byHour.map((h) => (
               <li key={h.hour} className="flex items-center gap-3 text-sm">
@@ -247,9 +343,9 @@ function FeedbackTab() {
   return (
     <div className="space-y-4">
       <div className="max-w-xs">
-        <label htmlFor="qms-fb-point" className={field.label}>Patients who went through</label>
+        <label htmlFor="qms-fb-point" className={field.label}>Room</label>
         <select id="qms-fb-point" className={field.input} value={pointId} onChange={(e) => setPointId(e.target.value)}>
-          <option value="">Any service point</option>
+          <option value="">All rooms</option>
           {points.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
@@ -274,6 +370,25 @@ function FeedbackTab() {
                   <span className="text-ink-500">{f.day}</span>
                   <span className="text-ink-500">{f.servicePoints.join(' → ')}</span>
                 </p>
+                {(f.gotHelp || f.recommend !== null) && (
+                  <p className="mt-1 text-sm text-ink-500">
+                    {f.gotHelp && GOT_HELP_LABEL[f.gotHelp]}
+                    {f.gotHelp && f.recommend !== null && ' · '}
+                    {f.recommend !== null && `Would recommend: ${f.recommend}/10`}
+                  </p>
+                )}
+                {f.rooms.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {f.rooms.map((r) => (
+                      <li key={r.name} className="flex flex-wrap gap-x-2">
+                        <span className="w-28 flex-none font-semibold text-navy-900">{r.name}</span>
+                        <span className={r.rating <= 2 ? 'text-red-700' : r.rating >= 4 ? 'text-emerald-700' : 'text-amber-700'}>{'★'.repeat(r.rating)}</span>
+                        {r.praise.length > 0 && <span className="text-emerald-800">+ {r.praise.join(', ')}</span>}
+                        {r.issues.length > 0 && <span className="text-red-800">− {r.issues.join(', ')}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {f.tags.length > 0 && <p className="mt-1 text-sm text-ink-700">Could be better: {f.tags.join(', ')}</p>}
                 {f.comment && <p className="mt-1 rounded-lg bg-cream-100 px-3 py-2 text-sm text-ink-700">“{f.comment}”</p>}
               </li>

@@ -34,10 +34,16 @@ qmsPublicRouter.get('/t/:code', async (req, res) => {
   res.json(view);
 });
 
+const aspectList = z.array(z.string().max(40)).max(10).default([]);
 const feedbackSchema = z.object({
   rating: z.number().int().min(1).max(5),
-  tags: z.array(z.string().max(40)).max(10).default([]),
   comment: z.string().max(1000).optional().nullable(),
+  gotHelp: z.string().max(10).optional().nullable(),
+  recommend: z.number().int().min(0).max(10).optional().nullable(),
+  rooms: z
+    .array(z.object({ servicePointId: z.string().max(40), rating: z.number().int().min(1).max(5), praise: aspectList, issues: aspectList }))
+    .max(10)
+    .default([]),
 });
 
 qmsPublicRouter.post('/t/:code/feedback', async (req, res) => {

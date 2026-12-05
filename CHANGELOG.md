@@ -3,6 +3,24 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-05: ACISI QMS: detailed feedback per room
+
+Database: migration `20261205100000_qms_room_feedback` (additive: column
+`kind` on `qms_service_points`, filled from the name; columns `gotHelp` and
+`recommend` on `qms_feedback`; new table `qms_feedback_rooms`; undo in
+`prisma/rollback/20261205100000_qms_room_feedback.down.sql`). Patients now
+rate each room they were called to, with "What went well?" and "What
+could be better?" boxes that fit the room type (reception, triage, doctor,
+lab, pharmacy, cashier, other), then the whole visit, whether they got the
+help they came for, and how likely they are to recommend the clinic (0-10).
+No new personal data: still linked to the ticket, not a person; comments
+stay encrypted. Queue reports now show what is working, what to work on
+(with advice) and trends per room and for the clinic; My desk shows the
+staff member's own room for the last 7 days (the whole room, never per
+person, no comments). Low-rating alerts now name the room. Admins can set
+each room's type in Queue setup. Feedback given before this release still
+counts.
+
 ## 2026-12-04: Public website: ACISI with two products
 
 No app, database or data change. acisi.co.ke now presents ACISI as the

@@ -5,7 +5,7 @@ import { prisma } from '../db/prisma';
 import { AuthenticatedRequest, requireAdmin, requireStaffSession } from '../dashboard/auth';
 import { recordAuditEvent } from '../services/auditService';
 import { isIsoDate, kenyaToday } from '../utils/kenyaTime';
-import { QMS_FEEDBACK_TAGS, QMS_LINK_HOST, QmsFeedbackTag } from './constants';
+import { guessRoomType, QMS_ASPECTS, QMS_FEEDBACK_TAGS, QMS_LINK_HOST, QMS_ROOM_TYPE_KEYS, QMS_ROOM_TYPES, QmsAspect, QmsFeedbackTag, QmsRoomType, roomType } from './constants';
 import { ticketLabel } from './smsText';
 import {
   bringBack,
@@ -62,13 +62,17 @@ const minutesAgo = (d: Date) => Math.max(0, Math.round((Date.now() - d.getTime()
 
 qmsStaffRouter.get('/service-points', async (req, res) => {
   const points = await prisma.qmsServicePoint.findMany({ where: { clinicId: session(req).clinicId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
-  res.json({ servicePoints: points.map((p) => ({ id: p.id, name: p.name, sortOrder: p.sortOrder, nextServicePointId: p.nextServicePointId, isActive: p.isActive })) });
+  res.json({
+    servicePoints: points.map((p) => ({ id: p.id, name: p.name, kind: roomType(p.kind), sortOrder: p.sortOrder, nextServicePointId: p.nextServicePointId, isActive: p.isActive })),
+    roomTypes: QMS_ROOM_TYPE_KEYS.map((key) => ({ key, label: QMS_ROOM_TYPES[key].label, asks: QMS_ROOM_TYPES[key].aspects.map((a) => QMS_ASPECTS[a].label) })),
+  });
 });
 
 const pointSchema = z.object({
   name: z.string().trim().min(1, 'Give the service point a name').max(40),
   sortOrder: z.number().int().min(0).max(999).optional(),
   nextServicePointId: z.string().max(40).nullable().optional(),
+  kind: z.enum(QMS_ROOM_TYPE_KEYS as [QmsRoomType, ...QmsRoomType[]]).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -87,7 +91,13 @@ qmsStaffRouter.post('/service-points', requireAdmin, async (req, res) => {
   try {
     const count = await prisma.qmsServicePoint.count({ where: { clinicId } });
     const point = await prisma.qmsServicePoint.create({
-      data: { clinicId, name: parsed.data.name, sortOrder: parsed.data.sortOrder ?? count * 10, nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId) },
+      data: {
+        clinicId,
+        name: parsed.data.name,
+        kind: parsed.data.kind ?? guessRoomType(parsed.data.name),
+        sortOrder: parsed.data.sortOrder ?? count * 10,
+        nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId),
+      },
     });
     await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_SERVICE_POINT_CREATED', entityType: 'QmsServicePoint', entityId: point.id });
     res.status(201).json({ id: point.id });
@@ -111,6 +121,7 @@ qmsStaffRouter.patch('/service-points/:id', requireAdmin, async (req, res) => {
       where: { id: point.id },
       data: {
         name: parsed.data.name,
+        kind: parsed.data.kind,
         sortOrder: parsed.data.sortOrder,
         isActive: parsed.data.isActive,
         ...(parsed.data.nextServicePointId !== undefined ? { nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId, point.id) } : {}),
@@ -355,21 +366,65 @@ qmsStaffRouter.get('/feedback', requireAdmin, async (req, res) => {
   const { clinicId } = session(req);
   const pointId = typeof req.query.servicePointId === 'string' ? req.query.servicePointId : undefined;
   const rows = await prisma.qmsFeedback.findMany({
-    where: { clinicId, ...(pointId ? { ticket: { steps: { some: { servicePointId: pointId } } } } : {}) },
+    where: { clinicId, ...(pointId ? { OR: [{ rooms: { some: { servicePointId: pointId } } }, { rooms: { none: {} }, ticket: { steps: { some: { servicePointId: pointId } } } }] } : {}) },
     orderBy: { createdAt: 'desc' },
     take: 200,
-    include: { ticket: { select: { number: true, day: true, steps: { select: { servicePoint: { select: { name: true } } }, orderBy: { joinedAt: 'asc' } } } } },
+    include: {
+      ticket: { select: { number: true, day: true, steps: { select: { servicePoint: { select: { name: true } } }, orderBy: { joinedAt: 'asc' } } } },
+      rooms: { include: { servicePoint: { select: { name: true, sortOrder: true } } } },
+    },
   });
+  const names = (keys: string[]) => keys.map((k) => QMS_ASPECTS[k as QmsAspect]?.label ?? QMS_FEEDBACK_TAGS[k as QmsFeedbackTag] ?? k);
   res.json({
     feedback: rows.map((f) => ({
       id: f.id,
       ticket: ticketLabel(f.ticket.number),
       day: f.ticket.day,
       rating: f.rating,
-      tags: f.tags.map((t) => QMS_FEEDBACK_TAGS[t as QmsFeedbackTag] ?? t),
+      gotHelp: f.gotHelp,
+      recommend: f.recommend,
+      tags: names(f.tags),
+      rooms: f.rooms
+        .sort((a, b) => a.servicePoint.sortOrder - b.servicePoint.sortOrder)
+        .map((r) => ({ name: r.servicePoint.name, rating: r.rating, praise: names(r.praise), issues: names(r.issues) })),
       comment: f.qmsComment,
       servicePoints: [...new Set(f.ticket.steps.map((s) => s.servicePoint.name))],
       createdAt: f.createdAt,
     })),
+  });
+});
+
+/**
+ * "Your room this week", for any staff member: how patients rated the room
+ * they serve over the last 7 days, what they praise and what to work on.
+ * About the room, never about one person; no comments (those stay with the
+ * admin, as they can name people).
+ */
+qmsStaffRouter.get('/room-insight', async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  let pointId = typeof req.query.servicePointId === 'string' ? req.query.servicePointId : undefined;
+  if (!pointId) pointId = (await prisma.qmsDesk.findUnique({ where: { staffId } }))?.servicePointId;
+  if (!pointId) return void res.json({ insight: null });
+  const to = kenyaToday();
+  const from = addDays(to, -6);
+  const report = await buildReport(clinicId, from, to);
+  const p = report.points.find((x) => x.servicePointId === pointId);
+  if (!p) return void res.json({ insight: null });
+  res.json({
+    insight: {
+      from,
+      to,
+      name: p.name,
+      answers: p.answers,
+      avgRating: p.avgRating,
+      previousAvgRating: p.previousAvgRating,
+      distribution: p.distribution,
+      avgWaitMinutes: p.avgWaitMinutes,
+      avgServiceMinutes: p.avgServiceMinutes,
+      strengths: p.strengths,
+      toImprove: p.toImprove.map(({ key, label, count, share, suggestion }) => ({ key, label, count, share, suggestion })),
+      aspects: p.aspects,
+      findings: p.findings,
+    },
   });
 });

@@ -767,6 +767,14 @@ day after (hourly job `qms-daily-cleanup`, which also closes tickets left
 open). The weekly summary goes to the clinic's admins by SMS on Monday
 after 07:00.
 
+**Detailed feedback per room (release 2026-12-05):** deploy as above;
+the migration `20261205100000_qms_room_feedback` runs on start (additive;
+undo only with the release: `prisma/rollback/20261205100000_qms_room_feedback.down.sql`).
+After deploying, each clinic's admin opens Queue setup and checks the
+**room type** of every service point (guessed from the name; "Other" asks
+general questions). The Monday SMS summary wording changes (best and
+lowest room, the first thing to work on).
+
 **Switch off:** owner site → the clinic → Make full clinic, then Switch off. Undo the database change only if the
 release itself is rolled back: `prisma/rollback/20261204100000_qms.down.sql`.
 
