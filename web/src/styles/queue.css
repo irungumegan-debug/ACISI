@@ -61,3 +61,6 @@
 .qms-nps { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
 .qms-nps button { min-height: 44px; padding: 0; font-size: 15px; border-radius: 10px; }
 @media (max-width: 380px) { .qms-nps { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Check in from home */
+.qms-seg-wrap { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.qms-remote-note { text-align: left; background: #fff7e6; border: 1px solid #f0dcae; border-radius: 12px; padding: 10px 12px; color: var(--ink-900); }

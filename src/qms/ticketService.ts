@@ -6,8 +6,8 @@ import { sendSms } from '../services/smsService';
 import { kenyaToday } from '../utils/kenyaTime';
 import { toE164 } from '../utils/phone';
 import { logger } from '../utils/logger';
-import { QMS_MAX_CALL_SMS, QMS_NEARLY_NEXT_AHEAD, QMS_NO_SHOW_LONG_WAIT_MINUTES } from './constants';
-import { callSms, feedbackSms, movedSms, ticketLabel, ticketSms } from './smsText';
+import { QMS_MAX_CALL_SMS, QMS_NEARLY_NEXT_AHEAD, QMS_NO_SHOW_LONG_WAIT_MINUTES, QMS_REMOTE_DEFAULT_SERVICE_MINUTES, QMS_REMOTE_GRACE_MINUTES } from './constants';
+import { callSms, feedbackSms, movedSms, remoteTicketSms, remoteTurnSms, ticketLabel, ticketSms } from './smsText';
 import { createAlert } from './alertService';
 
 /**
@@ -77,6 +77,32 @@ export async function peopleAhead(ticket: Pick<QmsTicket, 'id' | 'clinicId' | 's
   });
 }
 
+/** A remote ticket whose patient hasn't reached the clinic yet: it keeps its place but is never called. */
+export function isOnTheWay(t: Pick<QmsTicket, 'source' | 'arrivedAt'>): boolean {
+  return t.source === 'REMOTE' && !t.arrivedAt;
+}
+
+/**
+ * Minutes until a waiting ticket is likely called: people ahead × the room's
+ * usual time per patient (last 7 days, else QMS_REMOTE_DEFAULT_SERVICE_MINUTES),
+ * shared between the staff serving that line now (at least one).
+ */
+export async function estimateWaitMinutes(ticket: Pick<QmsTicket, 'id' | 'clinicId' | 'servicePointId' | 'priority' | 'joinedLineAt' | 'status'>): Promise<number> {
+  const ahead = await peopleAhead(ticket);
+  if (ahead === 0) return 0;
+  const since = new Date(Date.now() - 7 * 86400000);
+  const steps = await prisma.qmsTicketStep.findMany({
+    where: { clinicId: ticket.clinicId, servicePointId: ticket.servicePointId, calledAt: { not: null, gte: since }, endedAt: { not: null }, outcome: { in: ['DONE', 'SENT_ON'] } },
+    select: { calledAt: true, endedAt: true },
+    orderBy: { calledAt: 'desc' },
+    take: 200,
+  });
+  const minutes = steps.map((st) => (st.endedAt!.getTime() - st.calledAt!.getTime()) / 60000).filter((m) => m >= 0 && m < 240);
+  const perPatient = minutes.length >= 5 ? Math.min(60, Math.max(2, minutes.reduce((a, b) => a + b, 0) / minutes.length)) : QMS_REMOTE_DEFAULT_SERVICE_MINUTES;
+  const desks = Math.max(1, (await availableStaffIds(ticket.clinicId, ticket.servicePointId)).size);
+  return Math.round((ahead * perPatient) / desks);
+}
+
 async function smsTicket(ticket: QmsTicket, message: string, purpose: string): Promise<boolean> {
   if (!ticket.qmsPhone) return false;
   const outcome = await sendSms(ticket.qmsPhone, message, purpose, ticket.clinicId);
@@ -88,8 +114,10 @@ export interface CreateTicketInput {
   servicePointId?: string;
   phone?: string | null;
   priority?: boolean;
-  source: 'DESK' | 'QR';
+  source: 'DESK' | 'QR' | 'REMOTE';
   staffId?: string;
+  /** REMOTE only: the patient's travel time (minutes). */
+  travelMinutes?: number;
 }
 
 export interface CreatedTicket {
@@ -128,7 +156,8 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
             publicCode: newPublicCode(),
             qmsPhone: phone,
             source: input.source,
-            priority: Boolean(input.priority),
+            priority: input.source === 'REMOTE' ? false : Boolean(input.priority),
+            travelMinutes: input.source === 'REMOTE' ? input.travelMinutes ?? null : null,
             servicePointId: point.id,
             createdByStaffId: input.staffId ?? null,
           },
@@ -146,7 +175,11 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
 
   const ahead = await peopleAhead(ticket);
   let smsSent = false;
-  if (phone) {
+  if (phone && input.source === 'REMOTE') {
+    const leaveNow = (await estimateWaitMinutes(ticket)) <= (ticket.travelMinutes ?? 0);
+    smsSent = await smsTicket(ticket, remoteTicketSms({ clinicName: await clinicName(ticket.clinicId), number: ticket.number, peopleAhead: ahead, publicCode: ticket.publicCode, leaveNow }), 'QMS_TICKET');
+    if (leaveNow) await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { leaveNowSentAt: new Date() } });
+  } else if (phone) {
     smsSent = await smsTicket(ticket, ticketSms({ clinicName: await clinicName(ticket.clinicId), number: ticket.number, pointName: point.name, peopleAhead: ahead, publicCode: ticket.publicCode }), 'QMS_TICKET');
     // The ticket SMS already says how many are ahead: no separate "nearly next" when that's few.
     if (ahead <= QMS_NEARLY_NEXT_AHEAD) await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { nearlyNextSentAt: new Date() } });
@@ -160,7 +193,7 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
     action: 'QMS_TICKET_CREATED',
     entityType: 'QmsTicket',
     entityId: ticket.id,
-    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority },
+    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority, ...(ticket.travelMinutes != null ? { travelMinutes: ticket.travelMinutes } : {}) },
   });
 
   return { id: ticket.id, number: ticket.number, label: ticketLabel(ticket.number), publicCode: ticket.publicCode, servicePointName: point.name, peopleAhead: ahead, smsSent };
@@ -244,24 +277,86 @@ export async function callNext(staffId: string, clinicId: string): Promise<QmsTi
     return !r || (r !== staffId && !available.has(r));
   });
 
-  for (const candidate of [...mine, ...open]) {
-    const now = new Date();
-    const claimed = await prisma.qmsTicket.updateMany({
-      where: { id: candidate.id, status: 'WAITING' },
-      // The hold is used up when they are called back in that line; kept while elsewhere on the way.
-      data: { status: 'CALLED', calledAt: now, calledByStaffId: staffId, calledDeskLabel: desk.label, callSmsCount: 0, ...(candidate.returnServicePointId ? {} : { returnToStaffId: null }) },
-    });
-    if (claimed.count === 0) continue; // another desk took it a moment ago
-    const step = await openStep(candidate.id);
-    if (step) await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { calledAt: now, calledByStaffId: staffId, deskLabel: desk.label } });
-    let ticket = await loadTicket(clinicId, candidate.id);
-    if (await smsTicket(ticket, callSms({ clinicName: await clinicName(clinicId), number: ticket.number, deskLabel: desk.label, reminder: false }), 'QMS_CALL')) {
-      ticket = await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { callSmsCount: 1 } });
+  // Patients checking in from home keep their place but are called only once they've arrived.
+  // Those passed over while their turn has come get one "your turn now" SMS and QMS_REMOTE_GRACE_MINUTES.
+  const passed: typeof waiting = [];
+  try {
+    for (const candidate of [...mine, ...open]) {
+      if (isOnTheWay(candidate)) {
+        passed.push(candidate);
+        continue;
+      }
+      const called = await claimCall(candidate, staffId, clinicId, desk);
+      if (called) return called;
     }
-    await audit(staffId, clinicId, 'QMS_TICKET_CALLED', ticket, { servicePointId: desk.servicePointId });
-    return ticket;
+    // Nobody here to call: only the first patient on the way has reached their turn.
+    passed.splice(1);
+    return null;
+  } finally {
+    await remoteTurnReached(passed, clinicId);
   }
-  return null;
+}
+
+async function remoteTurnReached(tickets: QmsTicket[], clinicId: string): Promise<void> {
+  for (const t of tickets) {
+    if (t.turnReachedAt) continue;
+    const marked = await prisma.qmsTicket.updateMany({ where: { id: t.id, turnReachedAt: null, arrivedAt: null, status: 'WAITING' }, data: { turnReachedAt: new Date() } });
+    if (!marked.count) continue;
+    await smsTicket(t, remoteTurnSms({ clinicName: await clinicName(clinicId), number: t.number, graceMinutes: QMS_REMOTE_GRACE_MINUTES }), 'QMS_CALL');
+    await recordAuditEvent({ actorType: 'SYSTEM', clinicId, action: 'QMS_REMOTE_TURN_REACHED', entityType: 'QmsTicket', entityId: t.id, metadata: { number: t.number } });
+  }
+}
+
+async function claimCall(candidate: QmsTicket, staffId: string, clinicId: string, desk: { servicePointId: string; label: string }): Promise<QmsTicket | null> {
+  const now = new Date();
+  const claimed = await prisma.qmsTicket.updateMany({
+    where: { id: candidate.id, status: 'WAITING' },
+    // The hold is used up when they are called back in that line; kept while elsewhere on the way.
+    data: { status: 'CALLED', calledAt: now, calledByStaffId: staffId, calledDeskLabel: desk.label, callSmsCount: 0, ...(candidate.returnServicePointId ? {} : { returnToStaffId: null }) },
+  });
+  if (claimed.count === 0) return null; // another desk took it a moment ago
+  const step = await openStep(candidate.id);
+  if (step) await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { calledAt: now, calledByStaffId: staffId, deskLabel: desk.label } });
+  let ticket = await loadTicket(clinicId, candidate.id);
+  if (await smsTicket(ticket, callSms({ clinicName: await clinicName(clinicId), number: ticket.number, deskLabel: desk.label, reminder: false }), 'QMS_CALL')) {
+    ticket = await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { callSmsCount: 1 } });
+  }
+  await audit(staffId, clinicId, 'QMS_TICKET_CALLED', ticket, { servicePointId: desk.servicePointId });
+  return ticket;
+}
+
+/**
+ * A patient who checked in from home is at the clinic (poster scan, or the
+ * front desk with staffId). From now on they are called in their place.
+ */
+export async function markArrived(clinicId: string, ticketId: string, staffId?: string): Promise<QmsTicket> {
+  const ticket = await loadTicket(clinicId, ticketId);
+  if (ticket.source !== 'REMOTE') throw new QmsError('Only a ticket taken from home needs checking in.');
+  if (ticket.arrivedAt) return ticket;
+  if (ticket.status !== 'WAITING') throw new QmsError(ticket.status === 'NO_SHOW' ? 'This ticket ended because the patient did not arrive in time. Give them a new ticket.' : 'This ticket is already closed.');
+  const now = new Date();
+  const done = await prisma.qmsTicket.updateMany({ where: { id: ticket.id, status: 'WAITING', arrivedAt: null }, data: { arrivedAt: now } });
+  if (done.count) {
+    // Reports count the wait in the clinic, not the time at home: the step's wait starts now.
+    const step = await openStep(ticket.id);
+    if (step) await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { joinedAt: now } });
+  }
+  const updated = await loadTicket(clinicId, ticketId);
+  if (done.count) {
+    // Close to the front already: no separate "nearly your turn" SMS needed.
+    if ((await peopleAhead(updated)) <= QMS_NEARLY_NEXT_AHEAD && !updated.nearlyNextSentAt) await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { nearlyNextSentAt: now } });
+    await recordAuditEvent({
+      actorType: staffId ? 'STAFF' : 'SYSTEM',
+      actorId: staffId,
+      staffId,
+      clinicId,
+      action: 'QMS_REMOTE_ARRIVED',
+      entityType: 'QmsTicket',
+      entityId: ticket.id,
+      metadata: { number: ticket.number, by: staffId ? 'DESK' : 'POSTER', afterTurn: Boolean(ticket.turnReachedAt) },
+    });
+  }
+  return updated;
 }
 
 /** Calls the same patient again (another SMS, up to QMS_MAX_CALL_SMS). */
@@ -316,7 +411,8 @@ export async function bringBack(staffId: string, clinicId: string, ticketId: str
   const now = new Date();
   await prisma.qmsTicket.update({
     where: { id: ticket.id },
-    data: { status: 'WAITING', priority: true, closedAt: null, joinedLineAt: now, calledAt: null, calledByStaffId: null, calledDeskLabel: null, callSmsCount: 0, nearlyNextSentAt: now },
+    // A patient from home brought back by the front desk is standing there: arrived.
+    data: { status: 'WAITING', priority: true, closedAt: null, joinedLineAt: now, calledAt: null, calledByStaffId: null, calledDeskLabel: null, callSmsCount: 0, nearlyNextSentAt: now, ...(ticket.source === 'REMOTE' ? { arrivedAt: ticket.arrivedAt ?? now, turnReachedAt: null } : {}) },
   });
   await prisma.qmsTicketStep.create({ data: { ticketId: ticket.id, clinicId, servicePointId: ticket.servicePointId, joinedAt: now } });
   await audit(staffId, clinicId, 'QMS_TICKET_BROUGHT_BACK', ticket);

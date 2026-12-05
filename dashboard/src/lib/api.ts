@@ -1030,6 +1030,12 @@ export interface QmsBoardTicket {
   calledBy: string | null;
   returnTo: string | null;
   source: string;
+  /** Checked in from home and not at the clinic yet: kept in line, never called. */
+  onTheWay: boolean;
+  travelMinutes: number | null;
+  leaveNowSent: boolean;
+  /** Their turn came while on the way: minutes left before the ticket ends. */
+  graceMinutesLeft: number | null;
 }
 
 export interface QmsBoard {
@@ -1038,6 +1044,7 @@ export interface QmsBoard {
     name: string;
     nextServicePointId: string | null;
     waiting: QmsBoardTicket[];
+    onTheWay: QmsBoardTicket[];
     called: QmsBoardTicket[];
     desks: { staffName: string; label: string; status: QmsDeskStatus }[];
   }[];
@@ -1063,7 +1070,7 @@ export interface QmsDeskView {
     name: string;
     isActive: boolean;
     nextServicePointId: string | null;
-    waiting: { id: string; number: string; priority: boolean; forMe: boolean; waitedMinutes: number; hasPhone: boolean }[];
+    waiting: { id: string; number: string; priority: boolean; forMe: boolean; waitedMinutes: number; hasPhone: boolean; onTheWay: boolean }[];
   } | null;
   current: { id: string; number: string; hasPhone: boolean; calledMinutesAgo: number; callSmsCount: number; nextStep: string | null; priority: boolean } | null;
 }
@@ -1141,6 +1148,7 @@ export interface QmsReport {
   finished: number;
   noShows: number;
   cancelled: number;
+  remote: { joined: number; arrived: number; notArrived: number } | null;
   feedbackCount: number;
   feedbackRate: number | null;
   avgRating: number | null;
@@ -1195,8 +1203,21 @@ export interface QmsFeedbackItem {
   createdAt: string;
 }
 
+export interface QmsRemoteSettings {
+  enabled: boolean;
+  opens: string;
+  closes: string;
+  dailyLimit: number;
+  url: string;
+  qrDataUrl: string;
+  joinedToday: number;
+  onTheWay: number;
+  graceMinutes: number;
+  nowKenya: string;
+}
+
 export type QmsFinishAction = 'NEXT' | 'SEND' | 'END';
-export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel';
+export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel' | 'arrived';
 
 export const qmsApi = {
   servicePoints() {
@@ -1234,6 +1255,15 @@ export const qmsApi = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+  remote() {
+    return request<QmsRemoteSettings>('/qms/remote');
+  },
+  saveRemote(input: { enabled: boolean; opens: string; closes: string; dailyLimit: number }) {
+    return request<QmsRemoteSettings>('/qms/remote', { method: 'PUT', body: JSON.stringify(input) });
+  },
+  regenerateRemote() {
+    return request<QmsRemoteSettings>('/qms/remote/regenerate', { method: 'POST' });
   },
   ticketAction(ticketId: string, action: QmsTicketAction) {
     return request<{ ok?: true; smsSent?: boolean }>(`/qms/tickets/${encodeURIComponent(ticketId)}/${action}`, { method: 'POST' });

@@ -107,7 +107,8 @@ export async function sweepQueueAlerts(now: Date = new Date()): Promise<{ raised
 
   const oldestWaiting = await prisma.qmsTicket.groupBy({
     by: ['clinicId', 'servicePointId'],
-    where: { status: 'WAITING', clinic: { qmsEnabled: true } },
+    // Patients still on their way from home aren't waiting in the clinic.
+    where: { status: 'WAITING', clinic: { qmsEnabled: true }, NOT: { source: 'REMOTE', arrivedAt: null } },
     _min: { joinedLineAt: true },
     _count: { _all: true },
   });
@@ -129,14 +130,17 @@ export async function sweepQueueAlerts(now: Date = new Date()): Promise<{ raised
   }
 
   const longWaits = await prisma.qmsTicket.findMany({
-    where: { status: 'WAITING', joinedLineAt: { lte: longBefore }, clinic: { qmsEnabled: true } },
+    where: { status: 'WAITING', joinedLineAt: { lte: longBefore }, clinic: { qmsEnabled: true }, NOT: { source: 'REMOTE', arrivedAt: null } },
     include: { servicePoint: { select: { name: true } } },
     take: 200,
   });
   for (const t of longWaits) {
+    // From home: the wait in the clinic starts on arrival.
+    if (t.arrivedAt && t.arrivedAt > longBefore) continue;
     const already = await prisma.qmsAlert.count({ where: { clinicId: t.clinicId, kind: 'LONG_WAIT', ticketId: t.id, servicePointId: t.servicePointId } });
     if (already) continue;
-    const minutes = Math.round((now.getTime() - t.joinedLineAt.getTime()) / 60000);
+    const since = t.arrivedAt && t.arrivedAt > t.joinedLineAt ? t.arrivedAt : t.joinedLineAt;
+    const minutes = Math.round((now.getTime() - since.getTime()) / 60000);
     await createAlert({
       clinicId: t.clinicId,
       kind: 'LONG_WAIT',

@@ -1,8 +1,8 @@
 import { prisma } from '../db/prisma';
 import { recordAuditEvent } from '../services/auditService';
-import { QMS_ASPECTS, QMS_FEEDBACK_DAYS, QMS_FEEDBACK_MAX_ROOMS, QMS_GOT_HELP, QMS_ROOM_TYPES, QmsAspect, QmsGotHelp, roomType } from './constants';
+import { QMS_REMOTE_GRACE_MINUTES, QMS_ASPECTS, QMS_FEEDBACK_DAYS, QMS_FEEDBACK_MAX_ROOMS, QMS_GOT_HELP, QMS_ROOM_TYPES, QmsAspect, QmsGotHelp, roomType } from './constants';
 import { ticketLabel } from './smsText';
-import { availableStaffIds, peopleAhead, QmsError } from './ticketService';
+import { availableStaffIds, estimateWaitMinutes, isOnTheWay, peopleAhead, QmsError } from './ticketService';
 import { alertsForFeedback } from './alertService';
 
 /**
@@ -22,6 +22,22 @@ export interface PublicTicketView {
   staffAway: boolean;
   calledTo: string | null;
   feedback: { canGive: boolean; given: boolean; rooms: FeedbackRoomQuestion[] };
+  /** Checked in from home: null for tickets taken at the clinic. */
+  remote: RemoteTicketView | null;
+}
+
+export interface RemoteTicketView {
+  /** Scanned the poster at the entrance (or the front desk checked them in). */
+  arrived: boolean;
+  travelMinutes: number | null;
+  /** Rough minutes until their turn, while on the way. */
+  estimateMinutes: number | null;
+  /** The "leave now" SMS went (or should have). */
+  leaveNow: boolean;
+  /** Their turn came while not there: arrive by graceEndsAt. */
+  graceEndsAt: string | null;
+  /** Ended because they did not arrive in time. */
+  ended: boolean;
 }
 
 /** One room of the visit the patient is asked about, with that room type's aspects. */
@@ -80,6 +96,17 @@ export async function publicTicketView(code: string): Promise<PublicTicketView |
       given: Boolean(t.feedback),
       rooms: canGive ? await roomsVisited(t.id) : [],
     },
+    remote:
+      t.source === 'REMOTE'
+        ? {
+            arrived: Boolean(t.arrivedAt),
+            travelMinutes: t.travelMinutes,
+            estimateMinutes: waiting && isOnTheWay(t) ? await estimateWaitMinutes(t) : null,
+            leaveNow: Boolean(t.leaveNowSentAt),
+            graceEndsAt: waiting && isOnTheWay(t) && t.turnReachedAt ? new Date(t.turnReachedAt.getTime() + QMS_REMOTE_GRACE_MINUTES * 60000).toISOString() : null,
+            ended: t.status === 'NO_SHOW' && !t.arrivedAt,
+          }
+        : null,
   };
 }
 

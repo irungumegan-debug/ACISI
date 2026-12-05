@@ -117,9 +117,7 @@ export function QmsDeskPage() {
           <Card>
             <div className="flex flex-col items-center gap-4 py-6 text-center">
               <p className="text-sm text-ink-500">
-                {data.line?.waiting.length
-                  ? `${data.line.waiting.length} waiting in ${pointName}.`
-                  : `Nobody is waiting in ${pointName} right now.`}
+                {waitingText(data.line?.waiting ?? [], pointName)}
               </p>
               <button
                 type="button"
@@ -127,7 +125,7 @@ export function QmsDeskPage() {
                 onClick={() =>
                   run(async () => {
                     const r = await qmsApi.callNext();
-                    if (!r.called) return 'Nobody to call right now.';
+                    if (!r.called) return 'Nobody at the clinic to call. A patient on the way from home whose turn it is got an SMS: they have 10 minutes to arrive.';
                     return r.called.hasPhone
                       ? `Called ticket ${r.called.number}. The patient got an SMS.`
                       : `Called ticket ${r.called.number}. No phone on this ticket: call the number out.`;
@@ -153,6 +151,7 @@ export function QmsDeskPage() {
                     <span className="font-display text-lg font-bold text-navy-900">{t.number}</span>
                     {t.priority && <Badge tone="danger">Priority</Badge>}
                     {t.forMe && <Badge tone="blue">Back to you</Badge>}
+                    {t.onTheWay && <Badge tone="neutral">On the way from home</Badge>}
                     {!t.hasPhone && <PhoneOff size={15} aria-label="No phone" className="text-ink-500" />}
                   </span>
                   <span className="text-sm text-ink-500">{minutesText(t.waitedMinutes)}</span>
@@ -403,4 +402,12 @@ function CurrentTicket({
       </div>
     </Card>
   );
+}
+
+/** "3 waiting in Doctor, 2 more on the way from home." */
+function waitingText(waiting: { onTheWay: boolean }[], pointName: string): string {
+  const away = waiting.filter((t) => t.onTheWay).length;
+  const here = waiting.length - away;
+  const fromHome = away ? ` ${away} more on the way from home (called once they arrive).` : '';
+  return here ? `${here} waiting in ${pointName}.${fromHome}` : `Nobody is waiting in ${pointName} right now.${fromHome}`;
 }

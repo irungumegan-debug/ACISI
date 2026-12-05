@@ -31,6 +31,42 @@ queue on their own phone (SMS and a live page). Setup and deploy:
    recommend this clinic?" (0-10) and an optional comment. English and
    Kiswahili.
 
+## Check in from home
+
+Off until the clinic admin switches it on (Queue setup → Check in from
+home: on/off, opening hours, most per day, the link and its QR code).
+Code: `src/qms/remoteService.ts`.
+
+1. **Join.** The clinic shares `acisi.co.ke/r/<code>` (WhatsApp, website,
+   flyers; never on the wall inside). The patient enters a phone number and
+   their travel time (15 / 30 / 45 min, 1 / 1.5 hours). No location is
+   asked. The number and live link come **only by SMS**, so a made-up
+   number gets nothing; SMS reaches Safaricom numbers only for now, so
+   other numbers are refused with "take a ticket at the clinic". Refused
+   too: outside the hours, over the daily limit, a second open ticket for
+   the same number. If the SMS fails, the ticket is cancelled.
+2. **Place held.** The ticket joins the first line in joining order, like
+   everyone else, marked **On the way** (Queue board). Staff never call it
+   while on the way: Call next passes it over without moving it.
+3. **Leave now.** When the estimated wait (people ahead × the room's usual
+   time per patient over 7 days, else 10 min, shared between the staff
+   serving) is no more than their travel time, one SMS: "please leave now".
+4. **Arrive.** At the entrance they scan the QR poster with the same phone
+   (the ticket is remembered on it), or type their phone number on the
+   poster page ("Checked in from home?"), or the front desk presses
+   **Arrived**. Only the poster on the clinic's wall leads there, so the
+   scan proves they are there. From then they are called in their place.
+5. **Grace.** When Call next passes over a patient still on the way, their
+   turn has come: one SMS "your turn now", and 10 minutes
+   (`QMS_REMOTE_GRACE_MINUTES`). Not arrived by then: the ticket ends
+   ("did not arrive", SMS). The front desk can bring them back. With
+   nobody at the clinic to call, only the first patient on the way is
+   told.
+
+Waits in the reports and the long-wait alerts start when a patient from
+home arrives, not when they joined. Reports count how many checked in from
+home, arrived, and did not come in time.
+
 Staff marked On break or Away: patients in that line see "nobody is
 serving this line right now". Front desk can move a whole line (a room
 closed).
@@ -94,7 +130,8 @@ topic keeps the complaint.
 ## Data
 
 A ticket holds a number, the service points and times, and optionally a
-phone number (encrypted, deleted the next day). Feedback holds the
+phone number (encrypted, deleted the next day; required when checking in
+from home), and for a ticket from home the travel time and arrival time. Feedback holds the
 ratings (visit and per room), ticks, the help and recommend answers and
 the comment (encrypted), linked to the ticket and rooms, not to a person. Queue-only clinics' staff can reach only `/api/staff/(auth|legal|
 qms|clinic)`; everything else answers 403 `QMS_ONLY`.

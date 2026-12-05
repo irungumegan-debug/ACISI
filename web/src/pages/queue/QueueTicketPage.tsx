@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Lang, savedLang, saveLang, TEXT } from './queueText';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { forgetRemoteTicket, Lang, rememberRemoteTicket, savedLang, saveLang, TEXT } from './queueText';
 
 /**
  * acisi.co.ke/q/<code>: the patient's live ticket (no login). Shows their
@@ -17,6 +17,14 @@ interface TicketView {
   staffAway: boolean;
   calledTo: string | null;
   feedback: { canGive: boolean; given: boolean; rooms: FeedbackRoom[] };
+  remote: {
+    arrived: boolean;
+    travelMinutes: number | null;
+    estimateMinutes: number | null;
+    leaveNow: boolean;
+    graceEndsAt: string | null;
+    ended: boolean;
+  } | null;
 }
 
 interface FeedbackRoom {
@@ -36,6 +44,8 @@ const POLL_MS = 8000;
 
 export function QueueTicketPage() {
   const { code = '' } = useParams();
+  const [search] = useSearchParams();
+  const justArrived = search.get('arrived') === '1';
   const [lang, setLang] = useState<Lang>(savedLang);
   const t = TEXT[lang];
   const [view, setView] = useState<TicketView | null>(null);
@@ -60,6 +70,10 @@ export function QueueTicketPage() {
         }
       }
       lastStatus.current = data.status;
+      // A ticket from home is remembered on this phone until the patient arrives,
+      // so scanning the poster at the entrance checks them in.
+      if (data.remote && !data.remote.arrived && data.status === 'WAITING') rememberRemoteTicket(code);
+      else if (data.remote) forgetRemoteTicket();
       setView(data);
       setOffline(false);
     } catch {
@@ -117,6 +131,7 @@ export function QueueTicketPage() {
               <p className="qms-point">
                 {t.for} <strong>{view.servicePoint}</strong>
               </p>
+              {justArrived && view.remote?.arrived && view.status === 'WAITING' && <p className="qms-status qms-done">{t.arrivedWelcome}</p>}
               <div aria-live="polite">
                 <StatusBox view={view} lang={lang} />
               </div>
@@ -140,6 +155,41 @@ export function QueueTicketPage() {
 
 function StatusBox({ view, lang }: { view: TicketView; lang: Lang }) {
   const t = TEXT[lang];
+  const r = view.remote;
+  if (r && !r.arrived && view.status === 'WAITING') {
+    if (r.graceEndsAt) {
+      const by = new Date(r.graceEndsAt).toLocaleTimeString(lang === 'sw' ? 'sw-KE' : 'en-KE', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' });
+      return (
+        <>
+          <p className="qms-status qms-called" role="alert">
+            {t.yourTurnCome}
+            <small>{t.arriveBy(by)}</small>
+          </p>
+          <p className="qms-note qms-remote-note">{t.scanOnArrival}</p>
+        </>
+      );
+    }
+    return (
+      <>
+        <p className={`qms-status ${r.leaveNow ? 'qms-called' : 'qms-wait'}`}>
+          {view.peopleAhead ? (
+            <>
+              <span className="qms-ahead">{view.peopleAhead}</span>
+              {t.ahead(view.peopleAhead)}
+            </>
+          ) : (
+            t.youAreNext
+          )}
+          <small>
+            {r.leaveNow ? <strong>{t.leaveNow}</strong> : <>{t.aboutMinutes(r.estimateMinutes ?? 0)} {t.textWhenLeave}</>}
+          </small>
+        </p>
+        <p className="qms-note qms-remote-note">
+          <strong>{t.onTheWay}.</strong> {t.scanOnArrival}
+        </p>
+      </>
+    );
+  }
   switch (view.status) {
     case 'WAITING':
       if (view.staffAway) {
@@ -179,7 +229,7 @@ function StatusBox({ view, lang }: { view: TicketView; lang: Lang }) {
     case 'DONE':
       return <p className="qms-status qms-done">{t.done}</p>;
     case 'NO_SHOW':
-      return <p className="qms-status qms-closed">{t.noShow}</p>;
+      return <p className="qms-status qms-closed">{r?.ended ? t.remoteEnded : t.noShow}</p>;
     default:
       return <p className="qms-status qms-closed">{t.cancelled}</p>;
   }

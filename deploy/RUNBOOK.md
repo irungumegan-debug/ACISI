@@ -775,6 +775,19 @@ After deploying, each clinic's admin opens Queue setup and checks the
 general questions). The Monday SMS summary wording changes (best and
 lowest room, the first thing to work on).
 
+**Check in from home (release 2026-12-06):** deploy as above; the
+migration `20261206100000_qms_remote_checkin` runs on start (additive;
+undo only with the release: `prisma/rollback/20261206100000_qms_remote_checkin.down.sql`).
+Off for every clinic. To switch it on, the clinic admin opens Queue setup
+→ Check in from home: ticks "Allow checking in from home", sets the hours
+and the most per day, saves, and shares the link (WhatsApp, website,
+flyers; never on the wall inside the clinic). **Reprint the QR poster**
+after deploying: it now tells patients from home to scan it on arrival.
+Rehearse: check in from home with your own Safaricom phone, take two
+tickets at the Queue board, press Call next twice at the first desk (the
+ticket from home is passed over and gets "your turn now"), then scan the
+poster with the same phone: the next Call next calls it.
+
 **Switch off:** owner site → the clinic → Make full clinic, then Switch off. Undo the database change only if the
 release itself is rolled back: `prisma/rollback/20261204100000_qms.down.sql`.
 

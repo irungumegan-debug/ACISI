@@ -53,6 +53,12 @@ const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 /** Name of an aspect key (or of an older visit-wide tag). */
 
+function remoteCounts(tickets: { source: string; status: string; arrivedAt: Date | null }[]): QmsReport['remote'] {
+  const remote = tickets.filter((t) => t.source === 'REMOTE' && t.status !== 'CANCELLED');
+  if (!remote.length) return null;
+  return { joined: remote.length, arrived: remote.filter((t) => t.arrivedAt).length, notArrived: remote.filter((t) => !t.arrivedAt && t.status === 'NO_SHOW').length };
+}
+
 /** "How I was received" -> "how I was received" (keeps "I" upper case). */
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 export function aspectName(key: string): string {
@@ -289,6 +295,8 @@ export interface QmsReport {
   finished: number;
   noShows: number;
   cancelled: number;
+  /** Checked in from home: how many, how many arrived, how many never came in time. */
+  remote: { joined: number; arrived: number; notArrived: number } | null;
   feedbackCount: number;
   feedbackRate: number | null;
   /** The whole visit, 1-5. */
@@ -342,7 +350,7 @@ export async function buildReport(clinicId: string, from: string, to: string): P
 
   const [points, tickets, steps, feedback, previousFeedback] = await Promise.all([
     prisma.qmsServicePoint.findMany({ where: { clinicId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
-    prisma.qmsTicket.findMany({ where: { clinicId, createdAt: { gte: start, lt: end } }, select: { id: true, status: true, createdAt: true } }),
+    prisma.qmsTicket.findMany({ where: { clinicId, createdAt: { gte: start, lt: end } }, select: { id: true, status: true, createdAt: true, source: true, arrivedAt: true } }),
     prisma.qmsTicketStep.findMany({ where: { clinicId, joinedAt: { gte: start, lt: end } } }),
     feedbackIn(clinicId, start, end),
     feedbackIn(clinicId, prevStart, start),
@@ -453,6 +461,7 @@ export async function buildReport(clinicId: string, from: string, to: string): P
     finished,
     noShows: tickets.filter((t) => t.status === 'NO_SHOW').length,
     cancelled: tickets.filter((t) => t.status === 'CANCELLED').length,
+    remote: remoteCounts(tickets),
     feedbackCount: feedback.length,
     feedbackRate: finished ? Math.round((feedback.length / finished) * 100) : null,
     avgRating: avg1(feedback.map((f) => f.rating)),
@@ -520,5 +529,6 @@ export async function weeklySummary(clinicId: string, weekStart: string): Promis
   if (strength) parts.push(`Praised: ${strength.room}, ${lowerFirst(strength.label)}.`);
   const slowest = report.points.filter((p) => p.avgWaitMinutes !== null).sort((a, b) => b.avgWaitMinutes! - a.avgWaitMinutes!)[0];
   if (slowest) parts.push(`Longest wait: ${slowest.name}, ${slowest.avgWaitMinutes} min.`);
+  if (report.remote) parts.push(`From home: ${report.remote.joined}, ${report.remote.arrived} arrived.`);
   return { weekStart, weekEnd, text: parts.join(' '), report, previousAvgRating: report.previousAvgRating };
 }

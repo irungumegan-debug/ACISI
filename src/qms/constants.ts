@@ -169,5 +169,14 @@ export const QMS_WARNING_WORDS: readonly string[] = [
 export const QMS_JOIN_LIMIT = 5;
 export const QMS_JOIN_WINDOW_SECONDS = 10 * 60;
 
+/** Check in from home: a remote patient whose turn came has this long to arrive, then the ticket ends. */
+export const QMS_REMOTE_GRACE_MINUTES = 10;
+/** Check in from home: the travel times a patient can choose (minutes). */
+export const QMS_REMOTE_TRAVEL_CHOICES: readonly number[] = [15, 30, 45, 60, 90];
+/** Check in from home: time per patient used for the "leave now" estimate when a room has no history yet. */
+export const QMS_REMOTE_DEFAULT_SERVICE_MINUTES = 10;
+/** Check in from home: at most this many remote tickets per address in QMS_JOIN_WINDOW_SECONDS. */
+export const QMS_REMOTE_JOIN_LIMIT = 3;
+
 /** Host printed in SMS links (no https:// to keep the SMS short). */
 export const QMS_LINK_HOST = 'acisi.co.ke';

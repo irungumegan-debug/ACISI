@@ -3,6 +3,22 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-06: ACISI QMS: check in from home
+
+Database: migration `20261206100000_qms_remote_checkin` (additive: five
+columns on `clinics` for the setting, hours, daily limit and link code;
+four on `qms_tickets`: travel time, arrived, "leave now" sent, turn
+reached; undo in `prisma/rollback/20261206100000_qms_remote_checkin.down.sql`).
+Off for every clinic until its admin switches it on in Queue setup.
+Patients open the clinic's "check in from home" link, give a phone number
+(Safaricom for now) and their travel time (no location), and get their
+number by SMS only. Their place is held; they get a "leave now" SMS, and
+are called only after scanning the QR poster at the entrance (or the front
+desk presses Arrived). If their turn comes and they are not there they
+have 10 minutes, then the ticket ends. The phone number is required for
+this, encrypted and deleted the next day like every queue number. The QR
+poster now also says "Checked in from home? Scan this when you arrive."
+
 ## 2026-12-05: ACISI QMS: detailed feedback per room
 
 Database: migration `20261205100000_qms_room_feedback` (additive: column

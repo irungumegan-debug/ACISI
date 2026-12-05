@@ -138,7 +138,7 @@ function ReportView({ report }: { report: QmsReport; previousAvgRating?: number 
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Patients" value={report.tickets} icon={BarChart3} tone="gold" hint={`${report.finished} finished, ${report.noShows} not here, ${report.cancelled} cancelled`} />
+        <StatCard label="Patients" value={report.tickets} icon={BarChart3} tone="gold" hint={`${report.finished} finished, ${report.noShows} not here, ${report.cancelled} cancelled${report.remote ? `; ${report.remote.joined} checked in from home (${report.remote.arrived} arrived, ${report.remote.notArrived} did not come in time)` : ''}`} />
         <StatCard
           label="Visit rating"
           value={report.avgRating ?? '-'}
