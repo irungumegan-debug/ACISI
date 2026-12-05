@@ -36,3 +36,21 @@ export function callSms(input: { clinicName: string; number: number; deskLabel: 
 export function feedbackSms(input: { clinicName: string; publicCode: string }): string {
   return `Thank you for visiting ${input.clinicName}. How was your visit? Rate it in 1 minute: ${ticketLink(input.publicCode)}`;
 }
+
+/** Sent when a patient checks in from home (the only way they get the link). */
+export function remoteTicketSms(input: { clinicName: string; number: number; peopleAhead: number; publicCode: string; leaveNow: boolean }): string {
+  const when = input.leaveNow ? 'Please leave for the clinic now.' : 'We will text you when to leave.';
+  return `${input.clinicName}: You checked in from home. Ticket ${ticketLabel(input.number)}. ${ahead(input.peopleAhead)} ${when} On arrival scan the QR poster at the entrance. Live: ${ticketLink(input.publicCode)}`;
+}
+
+export function leaveNowSms(input: { clinicName: string; number: number; peopleAhead: number }): string {
+  return `${input.clinicName}: Ticket ${ticketLabel(input.number)}, please leave for the clinic now. ${ahead(input.peopleAhead)} On arrival scan the QR poster at the entrance.`;
+}
+
+export function remoteTurnSms(input: { clinicName: string; number: number; graceMinutes: number }): string {
+  return `${input.clinicName}: Ticket ${ticketLabel(input.number)}, it is your turn now. Please arrive and scan the QR poster within ${input.graceMinutes} minutes, or your place will be given up.`;
+}
+
+export function remoteExpiredSms(input: { clinicName: string; number: number }): string {
+  return `${input.clinicName}: Ticket ${ticketLabel(input.number)} has ended because you did not arrive in time. You can take a new ticket at the clinic.`;
+}

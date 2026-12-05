@@ -1,12 +1,13 @@
 import { FormEvent, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { AlertTriangle, PhoneOff, Plus, Ticket, Undo2, X } from 'lucide-react';
+import { AlertTriangle, House, MapPinCheck, PhoneOff, Plus, Ticket, Undo2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { qmsApi, QmsBoard, QmsCreatedTicket } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { agoText, DESK_STATUS_LABEL, errorText, minutesText, Notice, usePolling } from './qmsShared';
 
 const CLOSED_LABEL = { DONE: 'Finished', NO_SHOW: 'Not here', CANCELLED: 'Cancelled' } as const;
+// Patients checking in from home are listed under each line as "On the way" until they scan the poster or Arrived is pressed.
 
 /**
  * "Queue board" for the front desk: issue tickets, see every line and desk
@@ -73,6 +74,7 @@ export function QmsBoardPage() {
                   <span className="flex items-center gap-2">
                     {line.name}
                     <Badge tone={line.waiting.length ? 'gold' : 'neutral'}>{line.waiting.length} waiting</Badge>
+                    {line.onTheWay.length > 0 && <Badge tone="blue">{line.onTheWay.length} on the way</Badge>}
                   </span>
                 }
                 bodyClassName="p-0"
@@ -123,7 +125,54 @@ export function QmsBoardPage() {
                       </button>
                     </li>
                   ))}
-                  {!line.called.length && !line.waiting.length && <li className="px-5 py-3 text-sm text-ink-500">Empty.</li>}
+                  {line.onTheWay.map((t) => (
+                    <li key={t.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 ${t.graceMinutesLeft !== null ? 'bg-amber-50' : 'bg-sky-50/50'}`}>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-lg font-bold text-navy-900/70">{t.number}</span>
+                        <Badge tone="blue">
+                          <House size={12} aria-hidden /> On the way
+                        </Badge>
+                        {t.graceMinutesLeft !== null ? (
+                          <Badge tone="warning">Their turn: {t.graceMinutesLeft} min left to arrive</Badge>
+                        ) : (
+                          <span className="text-xs text-ink-500">
+                            {t.travelMinutes ? `${t.travelMinutes} min away, ` : ''}
+                            {t.leaveNowSent ? 'told to leave now' : 'not told to leave yet'}
+                          </span>
+                        )}
+                      </span>
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={btn.secondary}
+                          onClick={() =>
+                            void act(async () => {
+                              await qmsApi.ticketAction(t.id, 'arrived');
+                              return `Ticket ${t.number} is here: in line in their place.`;
+                            })
+                          }
+                        >
+                          <MapPinCheck size={14} aria-hidden /> Arrived
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={btn.ghost}
+                          onClick={() => {
+                            if (!confirm(`Cancel ticket ${t.number}?`)) return;
+                            void act(async () => {
+                              await qmsApi.ticketAction(t.id, 'cancel');
+                              return `Ticket ${t.number} cancelled.`;
+                            });
+                          }}
+                        >
+                          <X size={14} aria-hidden /> Cancel
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                  {!line.called.length && !line.waiting.length && !line.onTheWay.length && <li className="px-5 py-3 text-sm text-ink-500">Empty.</li>}
                 </ul>
               </Card>
             ))

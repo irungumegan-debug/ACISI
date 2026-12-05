@@ -1,19 +1,23 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Printer, QrCode, Route } from 'lucide-react';
-import { qmsApi, QmsServicePoint } from '../../lib/api';
+import { ArrowDown, ArrowUp, Copy, House, MessageSquareText, Plus, Printer, QrCode, Route } from 'lucide-react';
+import { qmsApi, QmsRemoteSettings, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { errorText, Notice } from './qmsShared';
 
 /** Admin: the service points (lines) and the route between them, and the QR poster. */
 export function QmsSetupPage() {
   const [points, setPoints] = useState<QmsServicePoint[] | null>(null);
+  const [roomTypes, setRoomTypes] = useState<{ key: string; label: string; asks: string[] }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = () =>
     qmsApi
       .servicePoints()
-      .then((r) => setPoints(r.servicePoints))
+      .then((r) => {
+        setPoints(r.servicePoints);
+        setRoomTypes(r.roomTypes);
+      })
       .catch((err) => setError(errorText(err)));
   useEffect(() => {
     void load();
@@ -56,14 +60,14 @@ export function QmsSetupPage() {
         <div className="space-y-5">
           <Card title="Service points" icon={Route} bodyClassName="p-0">
             <p className="px-5 pt-4 text-sm text-ink-500">
-              New tickets start at the first active one. "Then" is where <strong>Done</strong> sends the patient; leave it empty where the visit usually ends.
+              New tickets start at the first active one. "Then" is where <strong>Done</strong> sends the patient; leave it empty where the visit usually ends. The <strong>room type</strong> decides what patients are asked about that room in their feedback.
             </p>
             {!points ? (
               <div className="p-5"><SkeletonList rows={3} /></div>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100">
                 {points.map((p, i) => (
-                  <li key={p.id} className={`grid gap-3 px-5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center ${p.isActive ? '' : 'opacity-60'}`}>
+                  <li key={p.id} className={`grid gap-3 px-5 py-3 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center ${p.isActive ? '' : 'opacity-60'}`}>
                     <div className="flex gap-1">
                       <button type="button" aria-label={`Move ${p.name} up`} disabled={busy || i === 0} className="rounded-lg p-1.5 text-ink-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => moveBy(i, -1)}>
                         <ArrowUp size={16} aria-hidden />
@@ -73,6 +77,17 @@ export function QmsSetupPage() {
                       </button>
                     </div>
                     <NameEditor point={p} disabled={busy} onSave={(name) => change(() => qmsApi.updateServicePoint(p.id, { name }))} />
+                    <select
+                      aria-label={`Room type of ${p.name}`}
+                      className={`${field.input} min-h-9 py-1.5`}
+                      disabled={busy}
+                      value={p.kind}
+                      onChange={(e) => change(() => qmsApi.updateServicePoint(p.id, { kind: e.target.value }))}
+                    >
+                      {roomTypes.map((t) => (
+                        <option key={t.key} value={t.key}>{t.label}</option>
+                      ))}
+                    </select>
                     <label className="flex items-center gap-2 text-sm text-ink-500">
                       Then
                       <select
@@ -112,7 +127,25 @@ export function QmsSetupPage() {
             </p>
           )}
         </div>
-        <PosterCard />
+        <div className="space-y-5">
+          <PosterCard />
+          <RemoteCard />
+          {roomTypes.length > 0 && (
+            <Card title="Feedback questions by room type" icon={MessageSquareText}>
+              <p className="mb-3 text-sm text-ink-500">
+                After the visit, patients rate each room they went through and tap what went well and what could be better from that room&apos;s list.
+              </p>
+              <dl className="space-y-2 text-sm">
+                {roomTypes.map((t) => (
+                  <div key={t.key}>
+                    <dt className="font-semibold text-navy-900">{t.label}</dt>
+                    <dd className="text-ink-500">{t.asks.join(' · ')}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );
@@ -206,6 +239,8 @@ function PosterCard() {
       <p class="sw">Piga picha ya msimbo huu kwa kamera ya simu yako upate namba yako ya foleni.</p>
       <p class="url">${esc(poster.url.replace(/^https:\/\//, ''))}</p>
       <p class="sw">No smartphone? Ask at the front desk for a number.</p>
+      <p><strong>Checked in from home? Scan this when you arrive.</strong></p>
+      <p class="sw">Ulijisajili ukiwa nyumbani? Skani msimbo huu ukifika.</p>
       </body></html>`);
     w.document.close();
     // Printed from here: the site's security policy blocks scripts inside the new window.
@@ -225,7 +260,7 @@ function PosterCard() {
         <div className="text-center">
           <img src={poster.qrDataUrl} alt="QR code to take a queue number" className="mx-auto w-56" />
           <p className="mt-2 break-all text-sm text-ink-700">{poster.url}</p>
-          <p className="mt-2 text-xs text-ink-500">Patients scan it, enter their phone if they want SMS, and get a number. Put it at the entrance.</p>
+          <p className="mt-2 text-xs text-ink-500">Patients scan it, enter their phone if they want SMS, and get a number. Patients who checked in from home scan it when they arrive. Put it at the entrance.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <button type="button" className={btn.primary} onClick={print}>
               <Printer size={16} aria-hidden /> Print poster
@@ -244,6 +279,105 @@ function PosterCard() {
         </div>
       ) : (
         !error && <SkeletonList rows={2} />
+      )}
+    </Card>
+  );
+}
+
+/** Check in from home: on/off, hours, daily limit, and the link to share (never on the clinic wall). */
+function RemoteCard() {
+  const [settings, setSettings] = useState<QmsRemoteSettings | null>(null);
+  const [form, setForm] = useState<{ enabled: boolean; opens: string; closes: string; dailyLimit: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const apply = (s: QmsRemoteSettings) => {
+    setSettings(s);
+    setForm({ enabled: s.enabled, opens: s.opens, closes: s.closes, dailyLimit: String(s.dailyLimit) });
+  };
+  useEffect(() => {
+    qmsApi.remote().then(apply).catch((err) => setError(errorText(err)));
+  }, []);
+
+  async function save(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      apply(await qmsApi.saveRemote({ enabled: form.enabled, opens: form.opens, closes: form.closes, dailyLimit: Number(form.dailyLimit) }));
+      setSaved(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Check in from home" icon={House}>
+      {error && <Notice tone="error">{error}</Notice>}
+      {!settings || !form ? (
+        !error && <SkeletonList rows={3} />
+      ) : (
+        <form onSubmit={(e) => void save(e)} className="space-y-4">
+          <p className="text-sm text-ink-500">
+            Patients keep their place in the line from home. Their number comes by SMS (Safaricom numbers for now). They are called only after they scan the QR poster at the entrance, or the front desk presses Arrived. If their turn comes and they are not there, they have {settings.graceMinutes} minutes, then the ticket ends.
+          </p>
+          <label className="flex items-center gap-2 text-sm font-semibold text-navy-900">
+            <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+            Allow checking in from home
+          </label>
+          <div className="grid grid-cols-3 gap-3">
+            <label className={field.label}>
+              Opens
+              <input type="time" className={`${field.input} mt-1`} value={form.opens} onChange={(e) => setForm({ ...form, opens: e.target.value })} required />
+            </label>
+            <label className={field.label}>
+              Closes
+              <input type="time" className={`${field.input} mt-1`} value={form.closes} onChange={(e) => setForm({ ...form, closes: e.target.value })} required />
+            </label>
+            <label className={field.label}>
+              Most a day
+              <input type="number" min={1} max={1000} className={`${field.input} mt-1`} value={form.dailyLimit} onChange={(e) => setForm({ ...form, dailyLimit: e.target.value })} required />
+            </label>
+          </div>
+          <div className="flex items-center gap-3">
+            <button type="submit" className={btn.primary} disabled={busy}>
+              Save
+            </button>
+            {saved && <span className="text-sm text-emerald-700">Saved.</span>}
+            <span className="ml-auto text-xs text-ink-500">
+              Today: {settings.joinedToday} from home, {settings.onTheWay} on the way
+            </span>
+          </div>
+          {settings.enabled && (
+            <div className="rounded-xl border border-slate-200 p-4 text-center">
+              <img src={settings.qrDataUrl} alt="QR code to check in from home" className="mx-auto w-40" />
+              <p className="mt-2 break-all text-sm text-ink-700">{settings.url}</p>
+              <p className="mt-2 text-xs text-ink-500">
+                Share this link on WhatsApp, your website or social media, or print the code on flyers. Don&apos;t put it on the wall inside the clinic: there, patients use the QR poster.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <button type="button" className={btn.secondary} onClick={() => void navigator.clipboard?.writeText(settings.url)}>
+                  <Copy size={16} aria-hidden /> Copy link
+                </button>
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  onClick={() => {
+                    if (!confirm('Make a new link? The old link stops working; tickets already taken are kept.')) return;
+                    void qmsApi.regenerateRemote().then(apply).catch((err) => setError(errorText(err)));
+                  }}
+                >
+                  New link
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
       )}
     </Card>
   );

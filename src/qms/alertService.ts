@@ -1,13 +1,14 @@
 import { prisma } from '../db/prisma';
 import { logger } from '../utils/logger';
 import {
-  QMS_FEEDBACK_TAGS,
+  QMS_ASPECTS,
   QMS_LINE_STUCK_MINUTES,
   QMS_LONG_WAIT_MINUTES,
   QMS_LOW_RATING_CLUSTER_COUNT,
   QMS_LOW_RATING_CLUSTER_MINUTES,
   QMS_LOW_RATING_MAX,
   QMS_WARNING_WORDS,
+  QmsAspect,
 } from './constants';
 import { ticketLabel } from './smsText';
 
@@ -37,22 +38,37 @@ export function warningWordsIn(comment: string | null | undefined): string[] {
   return QMS_WARNING_WORDS.filter((w) => text.includes(` ${w} `));
 }
 
-/** Alerts raised by one feedback answer. */
-export async function alertsForFeedback(feedback: { clinicId: string; ticketId: string; rating: number; tags: string[]; qmsComment: string | null }): Promise<void> {
+/** Alerts raised by one feedback answer: a room (or the whole visit) rated 1-2, warning words, several low ratings for one room within an hour. */
+export async function alertsForFeedback(feedback: {
+  clinicId: string;
+  ticketId: string;
+  rating: number;
+  qmsComment: string | null;
+  gotHelp?: string | null;
+  rooms: { servicePointId: string; name: string; rating: number; issues: string[] }[];
+}): Promise<void> {
   const ticket = await prisma.qmsTicket.findUnique({ where: { id: feedback.ticketId }, include: { steps: { include: { servicePoint: { select: { name: true } } }, orderBy: { joinedAt: 'asc' } } } });
   if (!ticket) return;
   const label = ticketLabel(ticket.number);
-  const points = [...new Map(ticket.steps.map((s) => [s.servicePointId, s.servicePoint.name])).entries()];
-  const where = points.map(([, n]) => n).join(', ') || 'the visit';
+  const where = [...new Set(ticket.steps.map((s) => s.servicePoint.name))].join(', ') || 'the visit';
+  const aspectNames = (keys: string[]) => keys.map((k) => QMS_ASPECTS[k as QmsAspect]?.label ?? k).join(', ');
 
-  if (feedback.rating <= QMS_LOW_RATING_MAX) {
-    const tags = feedback.tags.map((t) => QMS_FEEDBACK_TAGS[t as keyof typeof QMS_FEEDBACK_TAGS] ?? t);
-    const attitude = feedback.tags.includes('STAFF_ATTITUDE') ? ' Staff attitude was ticked.' : '';
+  const lowRooms = feedback.rooms.filter((r) => r.rating <= QMS_LOW_RATING_MAX);
+  for (const r of lowRooms) {
     await createAlert({
       clinicId: feedback.clinicId,
       kind: 'LOW_RATING',
       ticketId: ticket.id,
-      message: `Ticket ${label} rated the visit ${feedback.rating} of 5 (${where}).${tags.length ? ` Could be better: ${tags.join(', ')}.` : ''}${attitude}`,
+      servicePointId: r.servicePointId,
+      message: `Ticket ${label} rated ${r.name} ${r.rating} of 5.${r.issues.length ? ` Could be better: ${aspectNames(r.issues)}.` : ''}`,
+    });
+  }
+  if (feedback.rating <= QMS_LOW_RATING_MAX && !lowRooms.length) {
+    await createAlert({
+      clinicId: feedback.clinicId,
+      kind: 'LOW_RATING',
+      ticketId: ticket.id,
+      message: `Ticket ${label} rated the whole visit ${feedback.rating} of 5 (${where}).${feedback.gotHelp === 'NO' ? ' They did not get the help they came for.' : ''}`,
     });
   }
 
@@ -66,22 +82,20 @@ export async function alertsForFeedback(feedback: { clinicId: string; ticketId: 
     });
   }
 
-  if (feedback.rating <= QMS_LOW_RATING_MAX) {
-    const since = new Date(Date.now() - QMS_LOW_RATING_CLUSTER_MINUTES * 60000);
-    for (const [pointId, pointName] of points) {
-      const low = await prisma.qmsFeedback.count({
-        where: { clinicId: feedback.clinicId, rating: { lte: QMS_LOW_RATING_MAX }, createdAt: { gte: since }, ticket: { steps: { some: { servicePointId: pointId } } } },
-      });
-      if (low < QMS_LOW_RATING_CLUSTER_COUNT) continue;
-      const recent = await prisma.qmsAlert.count({ where: { clinicId: feedback.clinicId, kind: 'LOW_RATING_CLUSTER', servicePointId: pointId, createdAt: { gte: since } } });
-      if (recent) continue;
-      await createAlert({
-        clinicId: feedback.clinicId,
-        kind: 'LOW_RATING_CLUSTER',
-        servicePointId: pointId,
-        message: `${low} low ratings in the last hour from patients who went through ${pointName}. Something may be going wrong there now.`,
-      });
-    }
+  const since = new Date(Date.now() - QMS_LOW_RATING_CLUSTER_MINUTES * 60000);
+  for (const r of lowRooms) {
+    const low = await prisma.qmsFeedbackRoom.count({
+      where: { clinicId: feedback.clinicId, servicePointId: r.servicePointId, rating: { lte: QMS_LOW_RATING_MAX }, createdAt: { gte: since } },
+    });
+    if (low < QMS_LOW_RATING_CLUSTER_COUNT) continue;
+    const recent = await prisma.qmsAlert.count({ where: { clinicId: feedback.clinicId, kind: 'LOW_RATING_CLUSTER', servicePointId: r.servicePointId, createdAt: { gte: since } } });
+    if (recent) continue;
+    await createAlert({
+      clinicId: feedback.clinicId,
+      kind: 'LOW_RATING_CLUSTER',
+      servicePointId: r.servicePointId,
+      message: `${low} patients rated ${r.name} 1 or 2 in the last hour. Something may be going wrong there now.`,
+    });
   }
 }
 
@@ -93,7 +107,8 @@ export async function sweepQueueAlerts(now: Date = new Date()): Promise<{ raised
 
   const oldestWaiting = await prisma.qmsTicket.groupBy({
     by: ['clinicId', 'servicePointId'],
-    where: { status: 'WAITING', clinic: { qmsEnabled: true } },
+    // Patients still on their way from home aren't waiting in the clinic.
+    where: { status: 'WAITING', clinic: { qmsEnabled: true }, NOT: { source: 'REMOTE', arrivedAt: null } },
     _min: { joinedLineAt: true },
     _count: { _all: true },
   });
@@ -115,14 +130,17 @@ export async function sweepQueueAlerts(now: Date = new Date()): Promise<{ raised
   }
 
   const longWaits = await prisma.qmsTicket.findMany({
-    where: { status: 'WAITING', joinedLineAt: { lte: longBefore }, clinic: { qmsEnabled: true } },
+    where: { status: 'WAITING', joinedLineAt: { lte: longBefore }, clinic: { qmsEnabled: true }, NOT: { source: 'REMOTE', arrivedAt: null } },
     include: { servicePoint: { select: { name: true } } },
     take: 200,
   });
   for (const t of longWaits) {
+    // From home: the wait in the clinic starts on arrival.
+    if (t.arrivedAt && t.arrivedAt > longBefore) continue;
     const already = await prisma.qmsAlert.count({ where: { clinicId: t.clinicId, kind: 'LONG_WAIT', ticketId: t.id, servicePointId: t.servicePointId } });
     if (already) continue;
-    const minutes = Math.round((now.getTime() - t.joinedLineAt.getTime()) / 60000);
+    const since = t.arrivedAt && t.arrivedAt > t.joinedLineAt ? t.arrivedAt : t.joinedLineAt;
+    const minutes = Math.round((now.getTime() - since.getTime()) / 60000);
     await createAlert({
       clinicId: t.clinicId,
       kind: 'LONG_WAIT',

@@ -213,6 +213,15 @@ model Clinic {
   /// Code in the clinic's QR poster link (acisi.co.ke/join/<code>), so
   /// patients can take a ticket on their own phone. Regenerable.
   qmsJoinCode               String?    @unique
+  /// Check in from home (acisi.co.ke/r/<qmsRemoteCode>): off until the
+  /// clinic admin switches it on. Open between qmsRemoteOpens and
+  /// qmsRemoteCloses (Kenya time, "HH:MM"), at most qmsRemoteDailyLimit
+  /// remote tickets a day. The code is regenerable.
+  qmsRemoteEnabled          Boolean    @default(false)
+  qmsRemoteCode             String?    @unique
+  qmsRemoteOpens            String     @default("07:00")
+  qmsRemoteCloses           String     @default("17:00")
+  qmsRemoteDailyLimit       Int        @default(40)
   /// Week (Monday, YYYY-MM-DD) whose queue summary was last sent, so it goes once.
   qmsWeeklySentFor          String?
   createdAt                 DateTime   @default(now())
@@ -1698,12 +1707,16 @@ model QmsServicePoint {
   /// (e.g. Registration -> Triage). Null: the visit ends here unless staff
   /// send it somewhere.
   nextServicePointId String?
+  /// What kind of room this is (QMS_ROOM_TYPES: RECEPTION, TRIAGE, DOCTOR,
+  /// LAB, PHARMACY, CASHIER, OTHER). Decides the feedback questions.
+  kind               String   @default("OTHER")
   isActive           Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  tickets QmsTicket[]
-  steps   QmsTicketStep[]
+  tickets       QmsTicket[]
+  steps         QmsTicketStep[]
+  feedbackRooms QmsFeedbackRoom[]
 
   @@index([clinicId])
   @@map("qms_service_points")
@@ -1725,8 +1738,16 @@ model QmsTicket {
   /// the end of the day (phoneDeletedAt).
   qmsPhone             String?
   phoneDeletedAt       DateTime?
-  /// DESK (front desk) or QR (the patient's own phone).
+  /// DESK (front desk), QR (the poster, at the clinic) or REMOTE (checked
+  /// in from home; not called until arrivedAt is set).
   source               String          @default("DESK")
+  /// REMOTE only: the patient's travel time to the clinic (minutes), when
+  /// they arrived (poster scan or front desk), when "leave now" was sent,
+  /// and when their turn came while not there (10-minute grace from then).
+  travelMinutes        Int?
+  arrivedAt            DateTime?
+  leaveNowSentAt       DateTime?
+  turnReachedAt        DateTime?
   priority             Boolean         @default(false)
   status               QmsTicketStatus @default(WAITING)
   /// The service point whose line the ticket is in (or was last in).
@@ -1806,15 +1827,46 @@ model QmsFeedback {
   clinicId   String
   ticketId   String    @unique
   ticket     QmsTicket @relation(fields: [ticketId], references: [id])
+  /// The whole visit, 1-5.
   rating     Int
-  /// Ticked "What could be better?" boxes (QMS_FEEDBACK_TAGS).
+  /// Older answers only: the visit-wide "What could be better?" boxes
+  /// (QMS_FEEDBACK_TAGS). New answers say it per room (QmsFeedbackRoom).
   tags       String[]
+  /// "Did you get the help you came for?": YES, PARTLY or NO.
+  gotHelp    String?
+  /// "Would you recommend this clinic to family or friends?", 0-10.
+  recommend  Int?
   /// Optional comment, encrypted at rest.
   qmsComment String?
   createdAt  DateTime  @default(now())
 
+  rooms QmsFeedbackRoom[]
+
   @@index([clinicId, createdAt])
   @@map("qms_feedback")
+}
+
+/// The patient's rating of one room of their visit (Reception, Doctor,
+/// Lab...): stars, what went well and what could be better, from that
+/// room type's list (QMS_ROOM_TYPES). Linked to the room, not to a staff
+/// member.
+model QmsFeedbackRoom {
+  id             String          @id @default(cuid())
+  clinicId       String
+  feedbackId     String
+  feedback       QmsFeedback     @relation(fields: [feedbackId], references: [id])
+  servicePointId String
+  servicePoint   QmsServicePoint @relation(fields: [servicePointId], references: [id])
+  rating         Int
+  /// Aspect keys (QMS_ASPECTS) the patient said went well.
+  praise         String[]
+  /// Aspect keys the patient said could be better.
+  issues         String[]
+  createdAt      DateTime        @default(now())
+
+  @@unique([feedbackId, servicePointId])
+  @@index([clinicId, servicePointId, createdAt])
+  @@map("qms_feedback_rooms")
 }
 
 /// A same-day alert for the clinic (line stuck, long wait, low rating...).

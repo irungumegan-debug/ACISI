@@ -1011,6 +1011,8 @@ export type QmsDeskStatus = 'AVAILABLE' | 'BREAK' | 'AWAY';
 export interface QmsServicePoint {
   id: string;
   name: string;
+  /** Room type: decides the feedback questions. */
+  kind: string;
   sortOrder: number;
   nextServicePointId: string | null;
   isActive: boolean;
@@ -1028,6 +1030,12 @@ export interface QmsBoardTicket {
   calledBy: string | null;
   returnTo: string | null;
   source: string;
+  /** Checked in from home and not at the clinic yet: kept in line, never called. */
+  onTheWay: boolean;
+  travelMinutes: number | null;
+  leaveNowSent: boolean;
+  /** Their turn came while on the way: minutes left before the ticket ends. */
+  graceMinutesLeft: number | null;
 }
 
 export interface QmsBoard {
@@ -1036,6 +1044,7 @@ export interface QmsBoard {
     name: string;
     nextServicePointId: string | null;
     waiting: QmsBoardTicket[];
+    onTheWay: QmsBoardTicket[];
     called: QmsBoardTicket[];
     desks: { staffName: string; label: string; status: QmsDeskStatus }[];
   }[];
@@ -1061,7 +1070,7 @@ export interface QmsDeskView {
     name: string;
     isActive: boolean;
     nextServicePointId: string | null;
-    waiting: { id: string; number: string; priority: boolean; forMe: boolean; waitedMinutes: number; hasPhone: boolean }[];
+    waiting: { id: string; number: string; priority: boolean; forMe: boolean; waitedMinutes: number; hasPhone: boolean; onTheWay: boolean }[];
   } | null;
   current: { id: string; number: string; hasPhone: boolean; calledMinutesAgo: number; callSmsCount: number; nextStep: string | null; priority: boolean } | null;
 }
@@ -1074,18 +1083,62 @@ export interface QmsAlert {
   resolvedAt: string | null;
 }
 
+export interface QmsBand {
+  label: string;
+  answers: number;
+  avgRating: number | null;
+}
+
+export interface QmsAspectFinding {
+  key: string;
+  label: string;
+  count: number;
+  share: number;
+}
+
+export interface QmsImproveItem extends QmsAspectFinding {
+  suggestion: string;
+  ratingWith?: number | null;
+  ratingWithout?: number | null;
+}
+
+export interface QmsAspectScore {
+  key: string;
+  label: string;
+  praised: number;
+  complained: number;
+}
+
 export interface QmsPointReport {
   servicePointId: string;
   name: string;
+  kind: string;
   served: number;
   noShows: number;
   avgWaitMinutes: number | null;
   medianWaitMinutes: number | null;
   avgServiceMinutes: number | null;
-  ratings: number;
+  answers: number;
   avgRating: number | null;
-  waitBands: { label: string; answers: number; avgRating: number | null }[];
+  previousAnswers: number;
+  previousAvgRating: number | null;
+  distribution: number[];
+  lowShare: number;
+  topShare: number;
+  aspects: QmsAspectScore[];
+  strengths: QmsAspectFinding[];
+  toImprove: QmsImproveItem[];
+  waitBands: QmsBand[];
+  serviceBands: QmsBand[];
   findings: string[];
+}
+
+export interface QmsNps {
+  answers: number;
+  promoters: number;
+  passives: number;
+  detractors: number;
+  score: number;
 }
 
 export interface QmsReport {
@@ -1095,13 +1148,37 @@ export interface QmsReport {
   finished: number;
   noShows: number;
   cancelled: number;
+  remote: { joined: number; arrived: number; notArrived: number } | null;
   feedbackCount: number;
   feedbackRate: number | null;
   avgRating: number | null;
+  previousAvgRating: number | null;
+  gotHelp: { answers: number; yes: number; partly: number; no: number } | null;
+  nps: QmsNps | null;
+  previousNps: number | null;
   topReasons: { tag: string; label: string; count: number }[];
+  priorities: { room: string; servicePointId: string; label: string; count: number; share: number; suggestion: string; ratingWith: number | null; ratingWithout: number | null }[];
+  keepDoing: { room: string; label: string; count: number; share: number }[];
+  findings: string[];
   busiest: { weekday: string; hour: string; tickets: number } | null;
   byHour: { hour: string; tickets: number }[];
   points: QmsPointReport[];
+}
+
+export interface QmsRoomInsight {
+  from: string;
+  to: string;
+  name: string;
+  answers: number;
+  avgRating: number | null;
+  previousAvgRating: number | null;
+  distribution: number[];
+  avgWaitMinutes: number | null;
+  avgServiceMinutes: number | null;
+  strengths: QmsAspectFinding[];
+  toImprove: QmsImproveItem[];
+  aspects: QmsAspectScore[];
+  findings: string[];
 }
 
 export interface QmsWeeklySummary {
@@ -1117,23 +1194,39 @@ export interface QmsFeedbackItem {
   ticket: string;
   day: string;
   rating: number;
+  gotHelp: 'YES' | 'PARTLY' | 'NO' | null;
+  recommend: number | null;
   tags: string[];
+  rooms: { name: string; rating: number; praise: string[]; issues: string[] }[];
   comment: string | null;
   servicePoints: string[];
   createdAt: string;
 }
 
+export interface QmsRemoteSettings {
+  enabled: boolean;
+  opens: string;
+  closes: string;
+  dailyLimit: number;
+  url: string;
+  qrDataUrl: string;
+  joinedToday: number;
+  onTheWay: number;
+  graceMinutes: number;
+  nowKenya: string;
+}
+
 export type QmsFinishAction = 'NEXT' | 'SEND' | 'END';
-export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel';
+export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel' | 'arrived';
 
 export const qmsApi = {
   servicePoints() {
-    return request<{ servicePoints: QmsServicePoint[] }>('/qms/service-points');
+    return request<{ servicePoints: QmsServicePoint[]; roomTypes: { key: string; label: string; asks: string[] }[] }>('/qms/service-points');
   },
-  createServicePoint(input: { name: string; sortOrder?: number; nextServicePointId?: string | null }) {
+  createServicePoint(input: { name: string; kind?: string; sortOrder?: number; nextServicePointId?: string | null }) {
     return request<{ id: string }>('/qms/service-points', { method: 'POST', body: JSON.stringify(input) });
   },
-  updateServicePoint(id: string, change: Partial<{ name: string; sortOrder: number; nextServicePointId: string | null; isActive: boolean }>) {
+  updateServicePoint(id: string, change: Partial<{ name: string; kind: string; sortOrder: number; nextServicePointId: string | null; isActive: boolean }>) {
     return request<{ ok: true }>(`/qms/service-points/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(change) });
   },
   joinPoster() {
@@ -1163,6 +1256,15 @@ export const qmsApi = {
       body: JSON.stringify(input),
     });
   },
+  remote() {
+    return request<QmsRemoteSettings>('/qms/remote');
+  },
+  saveRemote(input: { enabled: boolean; opens: string; closes: string; dailyLimit: number }) {
+    return request<QmsRemoteSettings>('/qms/remote', { method: 'PUT', body: JSON.stringify(input) });
+  },
+  regenerateRemote() {
+    return request<QmsRemoteSettings>('/qms/remote/regenerate', { method: 'POST' });
+  },
   ticketAction(ticketId: string, action: QmsTicketAction) {
     return request<{ ok?: true; smsSent?: boolean }>(`/qms/tickets/${encodeURIComponent(ticketId)}/${action}`, { method: 'POST' });
   },
@@ -1186,6 +1288,9 @@ export const qmsApi = {
   },
   feedback(servicePointId?: string) {
     return request<{ feedback: QmsFeedbackItem[] }>(`/qms/feedback${servicePointId ? `?servicePointId=${encodeURIComponent(servicePointId)}` : ''}`);
+  },
+  roomInsight(servicePointId?: string) {
+    return request<{ insight: QmsRoomInsight | null }>(`/qms/room-insight${servicePointId ? `?servicePointId=${encodeURIComponent(servicePointId)}` : ''}`);
   },
 };
 

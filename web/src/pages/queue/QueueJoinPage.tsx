@@ -1,13 +1,25 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Lang, savedLang, saveLang, TEXT } from './queueText';
+import { forgetRemoteTicket, Lang, remoteTicketOnThisPhone, savedLang, saveLang, TEXT } from './queueText';
 
 /**
  * acisi.co.ke/join/<code>: the clinic's QR poster. The patient takes a
  * number on their own phone (phone number optional), then goes to their
  * live ticket. The ticket is remembered on this phone for the day, so a
  * second scan shows the same number instead of taking a new one.
+ *
+ * Scanning it with a ticket taken from home (remembered on this phone, or
+ * found by the phone number) checks the patient in as arrived: only the
+ * poster on the clinic's wall leads here, so the scan proves they're there.
  */
+
+type ArriveAnswer = { status: 'ARRIVED'; code: string } | { status: 'ENDED' } | { status: 'NONE' };
+
+async function arrive(joinCode: string, body: { code?: string; phone?: string }): Promise<ArriveAnswer | { error: string }> {
+  const res = await fetch(`/api/qms/join/${encodeURIComponent(joinCode)}/arrive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = (await res.json().catch(() => ({}))) as ArriveAnswer & { error?: string };
+  return res.ok ? data : { error: data.error ?? 'Something went wrong. Please try again.' };
+}
 
 const SAVED_KEY = (joinCode: string) => `acisi-qms-ticket:${joinCode}`;
 
@@ -38,6 +50,43 @@ export function QueueJoinPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(() => savedTicket(joinCode));
+  const [remoteNote, setRemoteNote] = useState<string | null>(null);
+  const [homePhone, setHomePhone] = useState('');
+  const [homeBusy, setHomeBusy] = useState(false);
+
+  // Holding a ticket from home on this phone: this scan checks the patient in.
+  useEffect(() => {
+    const remoteCode = remoteTicketOnThisPhone();
+    if (!remoteCode) return;
+    void arrive(joinCode, { code: remoteCode }).then((answer) => {
+      if ('status' in answer && answer.status === 'ARRIVED') {
+        forgetRemoteTicket();
+        navigate(`/q/${answer.code}?arrived=1`, { replace: true });
+      } else if ('status' in answer && answer.status === 'ENDED') {
+        forgetRemoteTicket();
+        setRemoteNote(TEXT[savedLang()].remoteEnded);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinCode]);
+
+  async function arriveByPhone(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setHomeBusy(true);
+    setRemoteNote(null);
+    try {
+      const answer = await arrive(joinCode, { phone: homePhone.trim() });
+      if ('error' in answer) setRemoteNote(answer.error);
+      else if (answer.status === 'ARRIVED') {
+        forgetRemoteTicket();
+        navigate(`/q/${answer.code}?arrived=1`, { replace: true });
+      } else setRemoteNote(answer.status === 'ENDED' ? t.remoteEnded : t.noRemoteTicket);
+    } catch {
+      setRemoteNote(t.offline);
+    } finally {
+      setHomeBusy(false);
+    }
+  }
 
   useEffect(() => {
     fetch(`/api/qms/join/${encodeURIComponent(joinCode)}`)
@@ -132,6 +181,23 @@ export function QueueJoinPage() {
               {busy ? t.getting : t.getNumber}
             </button>
             <p className="qms-note">{t.noSmartphone}</p>
+          </form>
+        )}
+        {!invalid && (
+          <form className="qms-card" onSubmit={(e) => void arriveByPhone(e)}>
+            <h2 className="qms-h2">{t.fromHomeQ}</h2>
+            <label className="qms-field">
+              {t.fromHomeHint}
+              <input className="qms-input" type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX" value={homePhone} onChange={(e) => setHomePhone(e.target.value)} required />
+            </label>
+            {remoteNote && (
+              <p className="qms-error" role="alert">
+                {remoteNote}
+              </p>
+            )}
+            <button type="submit" className="qms-btn qms-btn-light" disabled={homeBusy || !clinicName}>
+              {t.imHere}
+            </button>
           </form>
         )}
         <p className="qms-foot">

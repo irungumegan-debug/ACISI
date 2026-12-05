@@ -22,13 +22,74 @@ queue on their own phone (SMS and a live page). Setup and deploy:
    somewhere else** picks any line, with "Come back to me" for lab-and-
    return. Also: Call again, Not ready (back to their place), Not here
    (no-show; the front desk can bring them back to the front).
-4. **Finish.** The patient gets a feedback link (same live page): 1-5 stars,
-   tick boxes for what could be better, an optional comment. Open 7 days,
-   once per ticket.
+4. **Finish.** The patient gets a feedback link (same live page). Open 7
+   days, once per ticket. The form asks, for **each room the patient was
+   called to** (at most 6, in visit order): 1-5 stars, "What went well?"
+   and "What could be better?" (tick boxes that depend on the room type,
+   below). Then for the whole visit: 1-5 stars (required), "Did you get
+   the help you came for?" (Yes / Partly / No), "How likely are you to
+   recommend this clinic?" (0-10) and an optional comment. English and
+   Kiswahili.
+
+## Check in from home
+
+Off until the clinic admin switches it on (Queue setup → Check in from
+home: on/off, opening hours, most per day, the link and its QR code).
+Code: `src/qms/remoteService.ts`.
+
+1. **Join.** The clinic shares `acisi.co.ke/r/<code>` (WhatsApp, website,
+   flyers; never on the wall inside). The patient enters a phone number and
+   their travel time (15 / 30 / 45 min, 1 / 1.5 hours). No location is
+   asked. The number and live link come **only by SMS**, so a made-up
+   number gets nothing; SMS reaches Safaricom numbers only for now, so
+   other numbers are refused with "take a ticket at the clinic". Refused
+   too: outside the hours, over the daily limit, a second open ticket for
+   the same number. If the SMS fails, the ticket is cancelled.
+2. **Place held.** The ticket joins the first line in joining order, like
+   everyone else, marked **On the way** (Queue board). Staff never call it
+   while on the way: Call next passes it over without moving it.
+3. **Leave now.** When the estimated wait (people ahead × the room's usual
+   time per patient over 7 days, else 10 min, shared between the staff
+   serving) is no more than their travel time, one SMS: "please leave now".
+4. **Arrive.** At the entrance they scan the QR poster with the same phone
+   (the ticket is remembered on it), or type their phone number on the
+   poster page ("Checked in from home?"), or the front desk presses
+   **Arrived**. Only the poster on the clinic's wall leads there, so the
+   scan proves they are there. From then they are called in their place.
+5. **Grace.** When Call next passes over a patient still on the way, their
+   turn has come: one SMS "your turn now", and 10 minutes
+   (`QMS_REMOTE_GRACE_MINUTES`). Not arrived by then: the ticket ends
+   ("did not arrive", SMS). The front desk can bring them back. With
+   nobody at the clinic to call, only the first patient on the way is
+   told.
+
+Waits in the reports and the long-wait alerts start when a patient from
+home arrives, not when they joined. Reports count how many checked in from
+home, arrived, and did not come in time.
 
 Staff marked On break or Away: patients in that line see "nobody is
 serving this line right now". Front desk can move a whole line (a room
 closed).
+
+## Room types and what patients are asked
+
+Each service point has a room type (Queue setup; guessed from the name
+when it is added, the admin can change it). The type decides the tick
+boxes (`QMS_ROOM_TYPES` in `src/qms/constants.ts`):
+
+| Room type | Asked about |
+|---|---|
+| Reception / registration | Waiting time, How I was received, Knowing where to go, Respect and courtesy, Cleanliness |
+| Triage / nurse | Waiting time, Handled gently, Respect and courtesy, Privacy, Clear explanation |
+| Doctor / consultation | Waiting time, Listened to me, Clear explanation, Time given to me, Respect and courtesy, Privacy |
+| Lab | Waiting time, Clear explanation, Handled gently, Time for results, Cleanliness |
+| Pharmacy | Waiting time, Medicine available, How to take my medicine, Respect and courtesy |
+| Cashier / payment | Waiting time, Clear bill, Ways to pay, Respect and courtesy |
+| Other | Waiting time, Respect and courtesy, Clear explanation, Cleanliness |
+
+The same topics are used for praise and complaints, so each topic gets a
+"went well" count and a "could be better" count. Ticking both for one
+topic keeps the complaint.
 
 ## Analysis (fixed rules, no AI): `src/qms/reportService.ts`, `alertService.ts`
 
@@ -37,18 +98,40 @@ closed).
   of 1-2; warning words in a comment (English and Kiswahili list in
   `src/qms/constants.ts`); 3 low ratings from one service point within an
   hour.
-- **Report** (Queue reports): per service point served, no-shows, average
-  and median wait, time with staff, rating, and rating by wait band
-  (0-15, 15-30, 30-60, 60+ min). Findings in plain words, only with at
-  least 10 answers per group: where ratings drop with the wait, low
-  ratings whatever the wait, bad hours, the top reason in low ratings.
+- **Report** (Queue reports), for the dates chosen, compared with the
+  same number of days before:
+  - Clinic: patients, visit rating, "Would recommend" (NPS: % giving
+    9-10 minus % giving 0-6), % who got the help they came for, feedback
+    rate.
+  - "What the feedback says": **Work on first** (top 5 complaints across
+    rooms, ranked by how often they come up and how much they lower the
+    rating, each with fixed advice) and **Keep doing** (top 5 praised
+    topics); the room that makes or breaks the visit; NPS change.
+  - **Rooms at a glance**, then a card per room: served, no-shows, wait,
+    time with staff, rating and trend, star distribution, the topic
+    scorecard (praised vs complained), Keep doing / Work on (with "they
+    rate it 2.1 instead of 5"), rating by wait band and by time with
+    staff, findings.
+  - A topic is named only with at least 5 mentions and 15% of the room's
+    answers; a strength needs more praise than complaints. Other
+    statements need at least 10 answers per group: ratings dropping with
+    the wait, time with staff, bad hours, the topic that drives low
+    ratings, a change of 0.3 or more on the period before.
+  - Feedback given before room ratings existed (one rating for the
+    visit) counts for each room the patient went through.
+- **My desk**: "<room>: what patients said this week", the same room card
+  for the staff member's own line (last 7 days, whole room, no comments,
+  never per person).
 - **Weekly summary**: compared with the week before; SMS to the clinic's
-  admins on Monday morning and on screen.
+  admins on Monday morning and on screen: visit rating, Would recommend,
+  best and lowest room, the first thing to work on, the top praise, the
+  longest wait.
 
 ## Data
 
 A ticket holds a number, the service points and times, and optionally a
-phone number (encrypted, deleted the next day). Feedback holds the
-rating, ticks and comment (encrypted), linked to the ticket, not to a
-person. Queue-only clinics' staff can reach only `/api/staff/(auth|legal|
+phone number (encrypted, deleted the next day; required when checking in
+from home), and for a ticket from home the travel time and arrival time. Feedback holds the
+ratings (visit and per room), ticks, the help and recommend answers and
+the comment (encrypted), linked to the ticket and rooms, not to a person. Queue-only clinics' staff can reach only `/api/staff/(auth|legal|
 qms|clinic)`; everything else answers 403 `QMS_ONLY`.

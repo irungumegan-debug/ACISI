@@ -6,23 +6,26 @@ import { QMS_CALL_REMINDER_MINUTES, QMS_NEARLY_NEXT_AHEAD } from './constants';
 import { callSms, nearlyNextSms } from './smsText';
 import { peopleAhead } from './ticketService';
 import { sweepQueueAlerts } from './alertService';
+import { sweepRemote } from './remoteService';
 import { mondayOf, addDays, weeklySummary } from './reportService';
 
 /**
  * Scheduled QMS work. Every minute (with the "nearly next" sweep):
  * nearly-your-turn SMS, one reminder to a called patient who hasn't come,
+ * "leave now" and the 10-minute grace for patients checking in from home,
  * and the line-stuck / long-wait alerts. Every hour (maintenance): delete
  * phone numbers from tickets of earlier days, close tickets left open from
  * earlier days, and send the weekly summary on Monday morning.
  */
 
-export async function sweepQms(now: Date = new Date()): Promise<{ nearlyNext: number; reminders: number; alerts: number }> {
+export async function sweepQms(now: Date = new Date()): Promise<{ nearlyNext: number; reminders: number; alerts: number; leaveNow: number; remoteEnded: number }> {
   const today = kenyaToday(now);
   let nearlyNext = 0;
   let reminders = 0;
 
   const waiting = await prisma.qmsTicket.findMany({
-    where: { day: today, status: 'WAITING', qmsPhone: { not: null }, nearlyNextSentAt: null, clinic: { qmsEnabled: true } },
+    // Patients checking in from home who haven't arrived get "leave now" instead (remoteService).
+    where: { day: today, status: 'WAITING', qmsPhone: { not: null }, nearlyNextSentAt: null, clinic: { qmsEnabled: true }, NOT: { source: 'REMOTE', arrivedAt: null } },
     include: { clinic: { select: { name: true } }, servicePoint: { select: { name: true } } },
     take: 500,
   });
@@ -49,8 +52,9 @@ export async function sweepQms(now: Date = new Date()): Promise<{ nearlyNext: nu
     reminders++;
   }
 
+  const remote = await sweepRemote(now);
   const { raised } = await sweepQueueAlerts(now);
-  return { nearlyNext, reminders, alerts: raised };
+  return { nearlyNext, reminders, alerts: raised, leaveNow: remote.leaveNow, remoteEnded: remote.ended };
 }
 
 /** Hourly: phone numbers kept only for the day; tickets from earlier days closed. */

@@ -5,7 +5,7 @@ import { prisma } from '../db/prisma';
 import { AuthenticatedRequest, requireAdmin, requireStaffSession } from '../dashboard/auth';
 import { recordAuditEvent } from '../services/auditService';
 import { isIsoDate, kenyaToday } from '../utils/kenyaTime';
-import { QMS_FEEDBACK_TAGS, QMS_LINK_HOST, QmsFeedbackTag } from './constants';
+import { guessRoomType, QMS_ASPECTS, QMS_FEEDBACK_TAGS, QMS_LINK_HOST, QMS_ROOM_TYPE_KEYS, QMS_ROOM_TYPES, QmsAspect, QmsFeedbackTag, QmsRoomType, roomType } from './constants';
 import { ticketLabel } from './smsText';
 import {
   bringBack,
@@ -16,6 +16,8 @@ import {
   DESK_STATUSES,
   finishTicket,
   getDesk,
+  isOnTheWay,
+  markArrived,
   moveLine,
   noShow,
   peopleAhead,
@@ -26,6 +28,8 @@ import {
 } from './ticketService';
 import { addDays, buildReport, mondayOf, weeklySummary } from './reportService';
 import { newJoinCode } from './joinCode';
+import { HHMM, kenyaClock, newRemoteCode } from './remoteService';
+import { QMS_REMOTE_GRACE_MINUTES } from './constants';
 
 /**
  * Console API for ACISI QMS: /api/staff/qms. Only for clinics whose queue
@@ -57,18 +61,24 @@ function fail(res: Response, err: unknown): void {
 }
 
 const minutesAgo = (d: Date) => Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+/** Waiting in the clinic since: joining the line, or arriving for a patient from home. */
+const waitStart = (t: { joinedLineAt: Date; arrivedAt: Date | null }) => (t.arrivedAt && t.arrivedAt > t.joinedLineAt ? t.arrivedAt : t.joinedLineAt);
 
 /* --------------------------------------------------------- service points */
 
 qmsStaffRouter.get('/service-points', async (req, res) => {
   const points = await prisma.qmsServicePoint.findMany({ where: { clinicId: session(req).clinicId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
-  res.json({ servicePoints: points.map((p) => ({ id: p.id, name: p.name, sortOrder: p.sortOrder, nextServicePointId: p.nextServicePointId, isActive: p.isActive })) });
+  res.json({
+    servicePoints: points.map((p) => ({ id: p.id, name: p.name, kind: roomType(p.kind), sortOrder: p.sortOrder, nextServicePointId: p.nextServicePointId, isActive: p.isActive })),
+    roomTypes: QMS_ROOM_TYPE_KEYS.map((key) => ({ key, label: QMS_ROOM_TYPES[key].label, asks: QMS_ROOM_TYPES[key].aspects.map((a) => QMS_ASPECTS[a].label) })),
+  });
 });
 
 const pointSchema = z.object({
   name: z.string().trim().min(1, 'Give the service point a name').max(40),
   sortOrder: z.number().int().min(0).max(999).optional(),
   nextServicePointId: z.string().max(40).nullable().optional(),
+  kind: z.enum(QMS_ROOM_TYPE_KEYS as [QmsRoomType, ...QmsRoomType[]]).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -87,7 +97,13 @@ qmsStaffRouter.post('/service-points', requireAdmin, async (req, res) => {
   try {
     const count = await prisma.qmsServicePoint.count({ where: { clinicId } });
     const point = await prisma.qmsServicePoint.create({
-      data: { clinicId, name: parsed.data.name, sortOrder: parsed.data.sortOrder ?? count * 10, nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId) },
+      data: {
+        clinicId,
+        name: parsed.data.name,
+        kind: parsed.data.kind ?? guessRoomType(parsed.data.name),
+        sortOrder: parsed.data.sortOrder ?? count * 10,
+        nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId),
+      },
     });
     await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_SERVICE_POINT_CREATED', entityType: 'QmsServicePoint', entityId: point.id });
     res.status(201).json({ id: point.id });
@@ -111,6 +127,7 @@ qmsStaffRouter.patch('/service-points/:id', requireAdmin, async (req, res) => {
       where: { id: point.id },
       data: {
         name: parsed.data.name,
+        kind: parsed.data.kind,
         sortOrder: parsed.data.sortOrder,
         isActive: parsed.data.isActive,
         ...(parsed.data.nextServicePointId !== undefined ? { nextServicePointId: await checkNext(clinicId, parsed.data.nextServicePointId, point.id) } : {}),
@@ -141,6 +158,68 @@ qmsStaffRouter.post('/join-poster/regenerate', requireAdmin, async (req, res) =>
   await prisma.clinic.update({ where: { id: clinicId }, data: { qmsJoinCode: await newJoinCode() } });
   await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_JOIN_CODE_REGENERATED', entityType: 'Clinic', entityId: clinicId });
   res.json({ ok: true });
+});
+
+/* ------------------------------------------------- check in from home */
+
+async function remoteSettings(clinicId: string) {
+  const clinic = await prisma.clinic.findUnique({
+    where: { id: clinicId },
+    select: { qmsRemoteEnabled: true, qmsRemoteCode: true, qmsRemoteOpens: true, qmsRemoteCloses: true, qmsRemoteDailyLimit: true },
+  });
+  let code = clinic?.qmsRemoteCode;
+  if (!code) {
+    code = await newRemoteCode();
+    await prisma.clinic.update({ where: { id: clinicId }, data: { qmsRemoteCode: code } });
+  }
+  const url = `https://${QMS_LINK_HOST}/r/${code}`;
+  const today = kenyaToday();
+  const [joinedToday, onTheWay] = await Promise.all([
+    prisma.qmsTicket.count({ where: { clinicId, day: today, source: 'REMOTE' } }),
+    prisma.qmsTicket.count({ where: { clinicId, day: today, source: 'REMOTE', status: 'WAITING', arrivedAt: null } }),
+  ]);
+  return {
+    enabled: Boolean(clinic?.qmsRemoteEnabled),
+    opens: clinic?.qmsRemoteOpens ?? '07:00',
+    closes: clinic?.qmsRemoteCloses ?? '17:00',
+    dailyLimit: clinic?.qmsRemoteDailyLimit ?? 40,
+    url,
+    qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 480 }),
+    joinedToday,
+    onTheWay,
+    graceMinutes: QMS_REMOTE_GRACE_MINUTES,
+    nowKenya: kenyaClock(),
+  };
+}
+
+qmsStaffRouter.get('/remote', requireAdmin, async (req, res) => {
+  res.json(await remoteSettings(session(req).clinicId));
+});
+
+const remoteSchema = z
+  .object({
+    enabled: z.boolean(),
+    opens: z.string().regex(HHMM, 'Use a time like 07:00'),
+    closes: z.string().regex(HHMM, 'Use a time like 17:00'),
+    dailyLimit: z.number().int().min(1, 'At least 1 a day').max(1000),
+  })
+  .refine((v) => v.opens < v.closes, { message: 'The closing time must be after the opening time' });
+
+qmsStaffRouter.put('/remote', requireAdmin, async (req, res) => {
+  const parsed = remoteSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Check the settings' });
+  const { clinicId, staffId } = session(req);
+  const v = parsed.data;
+  await prisma.clinic.update({ where: { id: clinicId }, data: { qmsRemoteEnabled: v.enabled, qmsRemoteOpens: v.opens, qmsRemoteCloses: v.closes, qmsRemoteDailyLimit: v.dailyLimit } });
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_REMOTE_SETTINGS_CHANGED', entityType: 'Clinic', entityId: clinicId, metadata: { ...v } });
+  res.json(await remoteSettings(clinicId));
+});
+
+qmsStaffRouter.post('/remote/regenerate', requireAdmin, async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  await prisma.clinic.update({ where: { id: clinicId }, data: { qmsRemoteCode: await newRemoteCode() } });
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_REMOTE_CODE_REGENERATED', entityType: 'Clinic', entityId: clinicId });
+  res.json(await remoteSettings(clinicId));
 });
 
 /* ---------------------------------------------------------------- tickets */
@@ -183,19 +262,25 @@ qmsStaffRouter.get('/board', async (req, res) => {
     status: t.status,
     priority: t.priority,
     hasPhone: Boolean(t.qmsPhone),
-    waitedMinutes: minutesAgo(t.joinedLineAt),
+    waitedMinutes: minutesAgo(waitStart(t)),
     calledMinutesAgo: t.calledAt ? minutesAgo(t.calledAt) : null,
     calledTo: t.calledDeskLabel,
     calledBy: t.calledByStaffId ? nameOf.get(t.calledByStaffId) ?? null : null,
     returnTo: t.returnToStaffId && !t.returnServicePointId ? nameOf.get(t.returnToStaffId) ?? null : null,
     source: t.source,
+    onTheWay: isOnTheWay(t),
+    travelMinutes: t.travelMinutes,
+    leaveNowSent: Boolean(t.leaveNowSentAt),
+    /** Turn came while on the way: minutes left of the grace. */
+    graceMinutesLeft: isOnTheWay(t) && t.turnReachedAt ? Math.max(0, QMS_REMOTE_GRACE_MINUTES - minutesAgo(t.turnReachedAt)) : null,
   });
   res.json({
     lines: points.map((p) => ({
       id: p.id,
       name: p.name,
       nextServicePointId: p.nextServicePointId,
-      waiting: open.filter((t) => t.servicePointId === p.id && t.status === 'WAITING').map(ticketView),
+      waiting: open.filter((t) => t.servicePointId === p.id && t.status === 'WAITING' && !isOnTheWay(t)).map(ticketView),
+      onTheWay: open.filter((t) => t.servicePointId === p.id && t.status === 'WAITING' && isOnTheWay(t)).map(ticketView),
       called: open.filter((t) => t.servicePointId === p.id && t.status === 'CALLED').map(ticketView),
       desks: desks
         .filter((d) => d.servicePointId === p.id && d.updatedAt >= startOfToday)
@@ -222,7 +307,7 @@ qmsStaffRouter.get('/desk', async (req, res) => {
       name: point?.name ?? '',
       isActive: point?.isActive ?? false,
       nextServicePointId: point?.nextServicePointId ?? null,
-      waiting: waiting.map((t) => ({ id: t.id, number: ticketLabel(t.number), priority: t.priority, forMe: t.returnToStaffId === staffId && !t.returnServicePointId, waitedMinutes: minutesAgo(t.joinedLineAt), hasPhone: Boolean(t.qmsPhone) })),
+      waiting: waiting.map((t) => ({ id: t.id, number: ticketLabel(t.number), priority: t.priority, forMe: t.returnToStaffId === staffId && !t.returnServicePointId, waitedMinutes: minutesAgo(waitStart(t)), hasPhone: Boolean(t.qmsPhone), onTheWay: isOnTheWay(t) })),
     };
   }
   let nextStep: string | null = null;
@@ -277,6 +362,16 @@ qmsStaffRouter.post('/tickets/:id/finish', async (req, res) => {
   const { staffId, clinicId } = session(req);
   try {
     res.json(await finishTicket(staffId, clinicId, req.params.id!, parsed.data));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+qmsStaffRouter.post('/tickets/:id/arrived', async (req, res) => {
+  const { staffId, clinicId } = session(req);
+  try {
+    await markArrived(clinicId, req.params.id!, staffId);
+    res.json({ ok: true });
   } catch (err) {
     fail(res, err);
   }
@@ -355,21 +450,65 @@ qmsStaffRouter.get('/feedback', requireAdmin, async (req, res) => {
   const { clinicId } = session(req);
   const pointId = typeof req.query.servicePointId === 'string' ? req.query.servicePointId : undefined;
   const rows = await prisma.qmsFeedback.findMany({
-    where: { clinicId, ...(pointId ? { ticket: { steps: { some: { servicePointId: pointId } } } } : {}) },
+    where: { clinicId, ...(pointId ? { OR: [{ rooms: { some: { servicePointId: pointId } } }, { rooms: { none: {} }, ticket: { steps: { some: { servicePointId: pointId } } } }] } : {}) },
     orderBy: { createdAt: 'desc' },
     take: 200,
-    include: { ticket: { select: { number: true, day: true, steps: { select: { servicePoint: { select: { name: true } } }, orderBy: { joinedAt: 'asc' } } } } },
+    include: {
+      ticket: { select: { number: true, day: true, steps: { select: { servicePoint: { select: { name: true } } }, orderBy: { joinedAt: 'asc' } } } },
+      rooms: { include: { servicePoint: { select: { name: true, sortOrder: true } } } },
+    },
   });
+  const names = (keys: string[]) => keys.map((k) => QMS_ASPECTS[k as QmsAspect]?.label ?? QMS_FEEDBACK_TAGS[k as QmsFeedbackTag] ?? k);
   res.json({
     feedback: rows.map((f) => ({
       id: f.id,
       ticket: ticketLabel(f.ticket.number),
       day: f.ticket.day,
       rating: f.rating,
-      tags: f.tags.map((t) => QMS_FEEDBACK_TAGS[t as QmsFeedbackTag] ?? t),
+      gotHelp: f.gotHelp,
+      recommend: f.recommend,
+      tags: names(f.tags),
+      rooms: f.rooms
+        .sort((a, b) => a.servicePoint.sortOrder - b.servicePoint.sortOrder)
+        .map((r) => ({ name: r.servicePoint.name, rating: r.rating, praise: names(r.praise), issues: names(r.issues) })),
       comment: f.qmsComment,
       servicePoints: [...new Set(f.ticket.steps.map((s) => s.servicePoint.name))],
       createdAt: f.createdAt,
     })),
+  });
+});
+
+/**
+ * "Your room this week", for any staff member: how patients rated the room
+ * they serve over the last 7 days, what they praise and what to work on.
+ * About the room, never about one person; no comments (those stay with the
+ * admin, as they can name people).
+ */
+qmsStaffRouter.get('/room-insight', async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  let pointId = typeof req.query.servicePointId === 'string' ? req.query.servicePointId : undefined;
+  if (!pointId) pointId = (await prisma.qmsDesk.findUnique({ where: { staffId } }))?.servicePointId;
+  if (!pointId) return void res.json({ insight: null });
+  const to = kenyaToday();
+  const from = addDays(to, -6);
+  const report = await buildReport(clinicId, from, to);
+  const p = report.points.find((x) => x.servicePointId === pointId);
+  if (!p) return void res.json({ insight: null });
+  res.json({
+    insight: {
+      from,
+      to,
+      name: p.name,
+      answers: p.answers,
+      avgRating: p.avgRating,
+      previousAvgRating: p.previousAvgRating,
+      distribution: p.distribution,
+      avgWaitMinutes: p.avgWaitMinutes,
+      avgServiceMinutes: p.avgServiceMinutes,
+      strengths: p.strengths,
+      toImprove: p.toImprove.map(({ key, label, count, share, suggestion }) => ({ key, label, count, share, suggestion })),
+      aspects: p.aspects,
+      findings: p.findings,
+    },
   });
 });
