@@ -16,6 +16,12 @@ USSD-first clinic management platform for small clinics in Kenya. See
   phone (next Call next calls it), finish a visit and rate each room, then
   Queue reports and My desk. Runbook: "Check in from home". Strathmore
   rehearsal Wed 9 Dec, go-live Thu 10 Dec.
+- **Google Search Console (owner asked, 5 Dec 2026).** Remind the owner at
+  the start of the next chat. Steps: in Search Console add a URL-prefix
+  property for https://acisi.co.ke/, choose "HTML tag", send Claude the
+  meta line; Claude adds it to `web/index.html` (PR), owner deploys, then
+  Verify, submit `sitemap.xml`, and Request indexing for /, /qms and
+  /healthcare (so Google shows "ACISI", not the old clinic title).
 
 ## Planned features
 
