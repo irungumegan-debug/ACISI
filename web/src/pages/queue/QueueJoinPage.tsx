@@ -5,8 +5,9 @@ import { forgetRemoteTicket, Lang, remoteTicketOnThisPhone, savedLang, saveLang,
 /**
  * acisi.co.ke/join/<code>: the clinic's QR poster. The patient takes a
  * number on their own phone (phone number optional), then goes to their
- * live ticket. The ticket is remembered on this phone for the day, so a
- * second scan shows the same number instead of taking a new one.
+ * live ticket. The ticket is remembered on this phone while it is in the
+ * queue, so a second scan shows the same number instead of taking a new
+ * one; after the visit is finished, a scan offers a new number.
  *
  * Scanning it with a ticket taken from home (remembered on this phone, or
  * found by the phone number) checks the patient in as arrived: only the
@@ -50,6 +51,29 @@ export function QueueJoinPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(() => savedTicket(joinCode));
+
+  // The remembered ticket counts only while it is still in the queue: once the
+  // visit is finished (or cancelled, or a no-show), scanning again offers a new number.
+  useEffect(() => {
+    if (!existing) return;
+    let gone = false;
+    fetch(`/api/qms/t/${encodeURIComponent(existing)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const view = res.ok ? ((await res.json()) as { status?: string }) : null;
+        if (gone || (view && (view.status === 'WAITING' || view.status === 'CALLED'))) return;
+        if (!view && res.status !== 404) return; // server trouble: keep showing it
+        try {
+          localStorage.removeItem(SAVED_KEY(joinCode));
+        } catch {
+          // Nothing to forget.
+        }
+        setExisting(null);
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [existing, joinCode]);
   const [remoteNote, setRemoteNote] = useState<string | null>(null);
   const [homePhone, setHomePhone] = useState('');
   const [homeBusy, setHomeBusy] = useState(false);

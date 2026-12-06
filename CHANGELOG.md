@@ -3,6 +3,13 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-06: QMS poster: a new number after a finished visit
+
+No database change. Scanning the QR poster again on the same day used to
+show "You already have a number today" even after that visit was finished.
+It now does so only while the ticket is still in the queue; after the visit
+(or a cancelled ticket or no-show) the patient can take a new number.
+
 ## 2026-12-06: ACISI QMS: check in from home
 
 Database: migration `20261206100000_qms_remote_checkin` (additive: five
