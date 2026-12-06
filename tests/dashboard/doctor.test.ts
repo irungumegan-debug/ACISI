@@ -14,9 +14,17 @@ jest.mock('../../src/services/staffService', () => ({
 }));
 
 jest.mock('../../src/services/appointmentService', () => ({ listDepartmentAppointmentsToday: jest.fn() }));
+jest.mock('../../src/qms/visitTicket', () => ({
+  doctorQms: jest.fn(async () => ({ on: false, room: null })),
+  nextVisitToCall: jest.fn(),
+  setDoctorRoom: jest.fn(),
+  ticketsForVisits: jest.fn(async () => new Map()),
+  visitNotHere: jest.fn(),
+}));
 jest.mock('../../src/services/departmentService', () => ({ getDoctorDepartmentIds: jest.fn() }));
 
 jest.mock('../../src/services/encounterService', () => ({
+  assertEncounterInDoctorQueue: jest.fn(),
   getDoctorQueue: jest.fn(),
   getEncounterForDoctor: jest.fn(),
   submitConsultation: jest.fn(),
@@ -54,6 +62,14 @@ import { listDepartmentAppointmentsToday } from '../../src/services/appointmentS
 import { doctorRouter } from '../../src/dashboard/doctor';
 import { AllergyOverrideRequiredError } from '../../src/services/prescriptionService';
 import { getDoctorDepartmentIds } from '../../src/services/departmentService';
+import {
+  doctorQms,
+  nextVisitToCall,
+  setDoctorRoom,
+  ticketsForVisits,
+  visitNotHere,
+} from '../../src/qms/visitTicket';
+import { assertEncounterInDoctorQueue } from '../../src/services/encounterService';
 
 const mockDoctorDepartments = getDoctorDepartmentIds as jest.Mock;
 
@@ -360,5 +376,80 @@ describe('structured prescriptions', () => {
     expect(o.body.routes).toContainEqual({ code: 'RT10025', name: 'Oral' });
     expect(o.body.instructions).toHaveLength(25);
     expect(o.body.frequencies.map((f: { code: string }) => f.code)).toEqual(['OD', 'BD', 'TDS', 'QID', 'NOCTE', 'PRN', 'STAT', 'WEEKLY']);
+  });
+});
+
+describe('queue (QMS) for doctors', () => {
+  beforeEach(() => {
+    mockLoadSession.mockResolvedValue(DOCTOR_SESSION);
+    mockDoctorDepartments.mockResolvedValue(['dept-1']);
+    mockFindStaffById.mockResolvedValue({
+      lastLoginAt: TODAY,
+      presenceOverride: null,
+      presenceOverrideAt: null,
+    });
+  });
+
+  it('shows each patient’s ticket number and the doctor’s room when the queue is on', async () => {
+    mockGetQueue.mockResolvedValue([
+      { encounterId: 'enc-1', status: 'WAITING' },
+      { encounterId: 'enc-2', status: 'WAITING' },
+    ]);
+    (doctorQms as jest.Mock).mockResolvedValueOnce({ on: true, room: 'Room 2' });
+    (ticketsForVisits as jest.Mock).mockResolvedValueOnce(
+      new Map([['enc-1', { number: 7, status: 'WAITING', onTheWay: true, calledTo: null }]]),
+    );
+    const res = await withCookie(request(buildApp()).get('/doctor/queue'));
+    expect(res.body.qms).toEqual({ on: true, room: 'Room 2' });
+    expect(res.body.queue[0].ticket).toEqual({
+      number: '007',
+      status: 'WAITING',
+      onTheWay: true,
+      calledTo: null,
+    });
+    expect(res.body.queue[1].ticket).toBeNull();
+  });
+
+  it('Call next returns the next patient at the clinic, but not while one is still being seen', async () => {
+    mockGetQueue.mockResolvedValueOnce([{ encounterId: 'enc-1', status: 'WAITING' }]);
+    (nextVisitToCall as jest.Mock).mockResolvedValueOnce({ encounterId: 'enc-1', onTheWay: 0, notHere: 0 });
+    const ok = await withCookie(request(buildApp()).post('/doctor/queue/call-next'));
+    expect(ok.body.encounterId).toBe('enc-1');
+
+    mockGetQueue.mockResolvedValueOnce([{ encounterId: 'enc-9', status: 'IN_CONSULTATION' }]);
+    const busy = await withCookie(request(buildApp()).post('/doctor/queue/call-next'));
+    expect(busy.status).toBe(409);
+    expect(busy.body.encounterId).toBe('enc-9');
+  });
+
+  it('room name: required, and refused when the queue is off', async () => {
+    expect((await withCookie(request(buildApp()).put('/doctor/room').send({ room: ' ' }))).status).toBe(400);
+    (setDoctorRoom as jest.Mock).mockResolvedValueOnce(null);
+    expect((await withCookie(request(buildApp()).put('/doctor/room').send({ room: 'Room 2' }))).status).toBe(
+      409,
+    );
+    (setDoctorRoom as jest.Mock).mockResolvedValueOnce({ on: true, room: 'Room 2' });
+    const ok = await withCookie(request(buildApp()).put('/doctor/room').send({ room: 'Room 2' }));
+    expect(ok.body.room).toBe('Room 2');
+    expect(setDoctorRoom).toHaveBeenLastCalledWith('clinic-1', 'staff-1', 'Room 2');
+  });
+
+  it('Not here: only for the doctor’s own patients, and only once called', async () => {
+    (assertEncounterInDoctorQueue as jest.Mock).mockRejectedValueOnce(new EncounterNotAccessibleError());
+    expect((await withCookie(request(buildApp()).post('/doctor/encounters/enc-x/not-here'))).status).toBe(
+      404,
+    );
+    expect(visitNotHere).not.toHaveBeenCalled();
+
+    (assertEncounterInDoctorQueue as jest.Mock).mockResolvedValue({ id: 'enc-1' });
+    (visitNotHere as jest.Mock).mockResolvedValueOnce(false);
+    expect((await withCookie(request(buildApp()).post('/doctor/encounters/enc-1/not-here'))).status).toBe(
+      409,
+    );
+    (visitNotHere as jest.Mock).mockResolvedValueOnce(true);
+    expect((await withCookie(request(buildApp()).post('/doctor/encounters/enc-1/not-here'))).status).toBe(
+      200,
+    );
+    expect(visitNotHere).toHaveBeenLastCalledWith('enc-1', 'clinic-1', 'staff-1');
   });
 });

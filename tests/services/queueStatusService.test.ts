@@ -1,5 +1,8 @@
 jest.mock('../../src/db/prisma', () => ({
-  prisma: { encounter: { count: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() } },
+  prisma: {
+    encounter: { count: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+    qmsTicket: { findUnique: jest.fn(async () => null) },
+  },
 }));
 jest.mock('../../src/services/smsService', () => ({ sendPatientSms: jest.fn(async () => 'sent') }));
 jest.mock('../../src/services/auditService', () => ({ recordAuditEvent: jest.fn() }));
@@ -129,6 +132,15 @@ describe('"you\'re nearly next" SMS', () => {
     updateMany.mockResolvedValue({ count: 1 });
     sms.mockResolvedValueOnce('opted_out');
     expect(await sendNearlyNextSms(now)).toEqual({ sent: 0, skipped: 1 });
+  });
+
+  it('leaves a visit followed by a queue ticket to the queue’s own "nearly your turn" SMS', async () => {
+    findMany.mockResolvedValue([cand('near')]);
+    count.mockResolvedValue(0);
+    (prisma.qmsTicket.findUnique as jest.Mock).mockResolvedValueOnce({ id: 't1' });
+    expect(await sendNearlyNextSms(now)).toEqual({ sent: 0, skipped: 0 });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(sms).not.toHaveBeenCalled();
   });
 });
 

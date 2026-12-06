@@ -64,3 +64,33 @@
 /* Check in from home */
 .qms-seg-wrap { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
 .qms-remote-note { text-align: left; background: #fff7e6; border: 1px solid #f0dcae; border-radius: 12px; padding: 10px 12px; color: var(--ink-900); }
+
+/* Waiting-room screen (acisi.co.ke/screen/<code>): read from across a room. */
+.qscreen { position: relative; min-height: 100svh; display: flex; flex-direction: column; background: #0b1f3a; color: #fff; font-family: var(--font-body, 'Inter', system-ui, sans-serif); padding: 2.5vh 3vw; box-sizing: border-box; cursor: default; user-select: none; }
+.qscreen-center { align-items: center; justify-content: center; text-align: center; }
+.qscreen-top { display: flex; justify-content: space-between; align-items: baseline; font-size: clamp(18px, 2.4vw, 40px); font-weight: 700; }
+.qscreen-time { font-family: var(--font-display, 'Sora', sans-serif); color: #e8c46a; }
+.qscreen-main { flex: 1; display: grid; grid-template-columns: 2fr 1fr; gap: 3vw; align-items: stretch; margin: 3vh 0; }
+.qscreen-now { display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 3vw; background: #13305a; border: 3px solid #e8c46a; text-align: center; padding: 3vh 2vw; transition: background 0.4s, opacity 0.4s; }
+.qscreen-quiet { opacity: 0.75; border-color: #2a4a78; }
+.qscreen-flash { animation: qscreen-flash 1s ease-in-out 4; }
+@keyframes qscreen-flash { 50% { background: #0f7a4a; border-color: #fff; } }
+.qscreen-label { margin: 0; font-size: clamp(16px, 2vw, 34px); letter-spacing: 0.12em; text-transform: uppercase; color: #e8c46a; font-weight: 700; }
+.qscreen-ticket { color: #fff; margin: 1vh 0 0; font-family: var(--font-display, 'Sora', sans-serif); font-weight: 800; font-size: clamp(96px, 22vw, 380px); line-height: 1; letter-spacing: -0.03em; }
+.qscreen-to { color: #fff; margin: 1vh 0 0; font-size: clamp(32px, 6vw, 110px); font-weight: 700; }
+.qscreen-side .qscreen-label { font-size: clamp(14px, 1.5vw, 26px); }
+.qscreen-side { border-radius: 2vw; background: #102849; padding: 3vh 2vw; overflow: hidden; }
+.qscreen-list { list-style: none; margin: 2vh 0 0; padding: 0; }
+.qscreen-list li { color: #fff; display: flex; justify-content: space-between; gap: 1vw; padding: 1.4vh 0; border-bottom: 1px solid #24426c; font-size: clamp(22px, 3vw, 54px); }
+.qscreen-list-ticket { font-family: var(--font-display, 'Sora', sans-serif); font-weight: 800; }
+.qscreen-list-to { color: #c9d6ea; text-align: right; }
+.qscreen-done { opacity: 0.55; }
+.qscreen-lines { display: flex; flex-wrap: wrap; gap: 1vh 3vw; align-items: center; font-size: clamp(16px, 1.8vw, 30px); color: #c9d6ea; }
+.qscreen-line strong { color: #fff; }
+.qscreen-hint { margin-left: auto; color: #e8c46a; }
+.qscreen-note, .qscreen-big-note { color: #c9d6ea; }
+.qscreen-note { font-size: clamp(16px, 1.8vw, 28px); }
+.qscreen-big-note { font-size: clamp(24px, 3vw, 48px); font-weight: 700; }
+.qscreen-sound { position: absolute; left: 50%; top: 1.6vh; transform: translateX(-50%); border: 0; border-radius: 999px; background: #e8c46a; color: #0b1f3a; font-size: clamp(18px, 2vw, 32px); font-weight: 800; padding: 1.6vh 3vw; cursor: pointer; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+.qscreen-offline { position: absolute; top: 1vh; left: 50%; transform: translateX(-50%); margin: 0; background: #b42318; padding: 0.6vh 1.5vw; border-radius: 999px; font-weight: 700; }
+@media (max-width: 760px) { .qscreen-main { grid-template-columns: 1fr; } .qscreen-hint { margin-left: 0; } }

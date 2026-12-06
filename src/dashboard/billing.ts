@@ -13,6 +13,7 @@ import { getDailySummary } from '../services/billingReportService';
 import { recordAuditEvent } from '../services/auditService';
 import { isIsoDate, kenyaToday } from '../utils/kenyaTime';
 import { MAX_AMOUNT_KES } from '../services/billingMath';
+import { callVisitTicket } from '../qms/visitTicket';
 
 export const billingRouter = Router();
 
@@ -67,6 +68,9 @@ billingRouter.get(
   handle(async (req, res) => {
     const { clinicId, staffId } = session(req);
     const view = await getCheckoutView(req.params.encounterId as string, clinicId);
+    // Opening a visit for payment calls the patient to the cashier (if the queue is on).
+    if (view.visitStatus === 'READY_FOR_CHECKOUT')
+      await callVisitTicket(view.encounterId, staffId, 'CASHIER', 'the Cashier');
     // The checkout page shows the patient and this visit's prescription.
     await recordAuditEvent({
       actorType: 'STAFF',

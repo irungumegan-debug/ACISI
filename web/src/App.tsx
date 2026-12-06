@@ -15,6 +15,7 @@ import { LegalPage } from './pages/LegalPage';
 import { QueueTicketPage } from './pages/queue/QueueTicketPage';
 import { QueueRemotePage } from './pages/queue/QueueRemotePage';
 import { QueueJoinPage } from './pages/queue/QueueJoinPage';
+import { QueueScreenPage } from './pages/queue/QueueScreenPage';
 
 export function App() {
   return (
@@ -41,6 +42,7 @@ export function App() {
           <Route path="/q/:code" element={<QueueTicketPage />} />
           <Route path="/join/:joinCode" element={<QueueJoinPage />} />
           <Route path="/r/:code" element={<QueueRemotePage />} />
+          <Route path="/screen/:code" element={<QueueScreenPage />} />
 
           <Route element={<PatientLayout />}>
             <Route path="/patient" element={<PatientHomePage />} />

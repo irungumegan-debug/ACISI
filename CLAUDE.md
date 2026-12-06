@@ -93,6 +93,17 @@ USSD-first clinic management platform for small clinics in Kenya. See
   as submitted (re-upload only if DHA asks). Don't switch it on
   for a clinic until A10 (staff guidance on reference checks) and A11
   (Privacy Notice + ODPC record) are done.
+- **QMS joined to ACISI visits + waiting-room screen (owner, 6 Dec 2026,
+  on branch until deployed):** owner's flow diagram: remote check-in or
+  walk-in -> waiting queue -> called (screen, chime, SMS) -> consultation
+  (doctor's Call next) -> lab / pharmacy / billing with the same ticket ->
+  exit and feedback. `src/qms/visitTicket.ts` (one ticket per visit, moves
+  with the visit), `src/qms/screenService.ts` + web `/screen/<code>`
+  (numbers and rooms only). Check-in fee box stays "free for now"; USSD
+  joins the same flow when it goes live. docs/QMS.md "ACISI clinics: one
+  ticket for the whole visit". Before switching the queue on for a full
+  ACISI clinic: check the Privacy Notice/DPIA describe queue SMS and the
+  phone number copied onto the ticket (deleted next day).
 - **Ideas for later (owner, 1 Dec 2026), not started:**
   - SHA claims: no more work until DHA replies (see the SHA item below).
   - Record transfer to non-ACISI clinics: an add-on so a patient's record

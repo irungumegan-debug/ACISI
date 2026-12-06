@@ -142,6 +142,8 @@ export async function sendNearlyNextSms(now: Date = new Date()): Promise<{ sent:
   for (const e of candidates) {
     const position = await queuePositionFor(e, e.checkIn.departmentId);
     if (position === null || position > NEARLY_NEXT_PEOPLE_AHEAD + 1) continue;
+    // A visit followed by a queue ticket gets the queue's own "nearly your turn" SMS instead.
+    if (await prisma.qmsTicket.findUnique({ where: { encounterId: e.id }, select: { id: true } })) continue;
     // Claim it first, so two sweeps can never both send.
     const claimed = await prisma.encounter.updateMany({ where: { id: e.id, nearlyNextSmsAt: null, status: 'WAITING' }, data: { nearlyNextSmsAt: now } });
     if (claimed.count === 0) continue;

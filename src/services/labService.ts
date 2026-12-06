@@ -9,6 +9,7 @@ import { publishQueueChanged } from './realtimeEvents';
 import { verifySigningPin } from './signingPin';
 import { sendPatientSms } from './smsService';
 import { buildLabResultsReadySms } from './smsTemplates';
+import { callVisitTicket, syncVisitTicket } from '../qms/visitTicket';
 
 /**
  * Lab orders: a doctor requests tests during a consultation, the patient
@@ -229,6 +230,7 @@ export async function requestLabTests(input: RequestLabTestsInput): Promise<{ la
     metadata: { encounterId: encounter.id, testCount: ids.length },
   });
   publishQueueChanged({ checkInId: encounter.checkInId, clinicId: input.clinicId });
+  await syncVisitTicket(encounter.id);
   return { labOrderId: order.id };
 }
 
@@ -387,6 +389,8 @@ export async function openLabOrder(labOrderId: string, clinicId: string, staffId
   if (order.status === 'REQUESTED') {
     await prisma.labOrder.updateMany({ where: { id: order.id, status: 'REQUESTED' }, data: { status: 'IN_PROGRESS', startedByStaffId: staffId, startedAt: new Date() } });
     order.status = 'IN_PROGRESS';
+    // First opened: call the patient to the lab (screen, chime, SMS).
+    await callVisitTicket(order.encounterId, staffId, 'LAB', 'the Lab');
   }
   await recordAuditEvent({
     actorType: 'STAFF',
@@ -505,6 +509,8 @@ export async function completeLabOrder(input: { labOrderId: string; clinicId: st
 
   const encounter = await prisma.encounter.findUnique({ where: { id: order.encounterId }, select: { checkInId: true } });
   if (encounter) publishQueueChanged({ checkInId: encounter.checkInId, clinicId: input.clinicId });
+  // Queue ticket: back to the doctor's line once every order is done.
+  if (backToDoctor) await syncVisitTicket(order.encounterId);
 
   const criticalCount = order.items.filter((i) => i.resultFlag === 'CRITICAL').length;
   if (criticalCount > 0) void alertDoctorOfCriticalResult(order.id, criticalCount);

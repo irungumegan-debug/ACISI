@@ -224,6 +224,10 @@ model Clinic {
   qmsRemoteDailyLimit       Int        @default(40)
   /// Week (Monday, YYYY-MM-DD) whose queue summary was last sent, so it goes once.
   qmsWeeklySentFor          String?
+  /// Code in the waiting-room screen link (acisi.co.ke/screen/<code>): a TV
+  /// or tablet showing ticket numbers as they are called, with a chime.
+  /// Ticket numbers and room names only, never names. Regenerable.
+  qmsScreenCode             String?    @unique
   createdAt                 DateTime   @default(now())
   updatedAt                 DateTime   @updatedAt
 
@@ -1772,6 +1776,12 @@ model QmsTicket {
   createdAt            DateTime        @default(now())
   closedAt             DateTime?
   feedbackSmsSentAt    DateTime?
+  /// ACISI clinics only: the visit (Encounter id) this ticket follows, so
+  /// the ticket moves with the visit (doctor, lab, cashier, pharmacy; see
+  /// src/qms/visitTicket.ts). Cleared when the ticket closes, so feedback
+  /// given afterwards can't be traced to the patient. No foreign key on
+  /// purpose: the queue never reaches into the record.
+  encounterId          String?         @unique
 
   steps    QmsTicketStep[]
   feedback QmsFeedback?

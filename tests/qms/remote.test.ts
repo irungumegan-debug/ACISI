@@ -58,7 +58,7 @@ jest.mock('../../src/services/smsService', () => ({
 }));
 jest.mock('../../src/qms/alertService', () => ({ createAlert: jest.fn() }));
 
-import { callNext } from '../../src/qms/ticketService';
+import { callNext, callTicket, endVisit } from '../../src/qms/ticketService';
 import { remoteJoin, sweepRemote } from '../../src/qms/remoteService';
 import { kenyaToday } from '../../src/utils/kenyaTime';
 
@@ -93,6 +93,32 @@ describe('calling with patients on the way from home', () => {
     expect(await callNext('s1', 'c1')).toBeNull();
     expect(tickets.find((t) => t.id === 'r1')!.turnReachedAt).toBeInstanceOf(Date);
     expect(tickets.find((t) => t.id === 'r2')!.turnReachedAt).toBeNull();
+  });
+});
+
+describe('ACISI visits', () => {
+  it('a doctor opening a patient from home who has turned up calls them in, and counts them as arrived', async () => {
+    tickets.push(ticket('r1', 1, { source: 'REMOTE', qmsPhone: '+254712000001', encounterId: 'enc-1' }));
+    const called = await callTicket('s1', 'c1', 'r1', 'Dr Achieng');
+    expect(called!.status).toBe('CALLED');
+    expect(called!.calledDeskLabel).toBe('Room 2');
+    expect(called!.arrivedAt).toBeInstanceOf(Date);
+    expect(sms.at(-1)!.text).toMatch(/ticket 001, please go to Room 2 now/i);
+  });
+
+  it('at the end of the visit the ticket lets go of the visit before the feedback link goes out', async () => {
+    tickets.push(
+      ticket('t1', 1, {
+        status: 'CALLED',
+        qmsPhone: '+254712000001',
+        encounterId: 'enc-1',
+        publicCode: 'abcd2345',
+      }),
+    );
+    await endVisit(tickets[0] as never);
+    expect(tickets[0]!.status).toBe('DONE');
+    expect(tickets[0]!.encounterId).toBeNull();
+    expect(sms.at(-1)!.text).toMatch(/How was your visit\?.*\/q\/abcd2345/);
   });
 });
 

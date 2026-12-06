@@ -4,6 +4,7 @@ import { generatePrescriptionRef, normalisePrescriptionRef } from '../utils/idCo
 import { recordAuditEvent } from './auditService';
 import { PrescriptionDrugView, toPrescriptionDrugView } from './prescriptionService';
 import { publishQueueChanged } from './realtimeEvents';
+import { callVisitTicket, syncVisitTicket } from '../qms/visitTicket';
 
 /**
  * The clinic's own pharmacy, built like the lab (labService):
@@ -190,6 +191,7 @@ export async function sendToPharmacy(input: { encounterId: string; clinicId: str
     metadata: { encounterId: encounter.id, patientId: encounter.patientId, itemCount: encounter._count.prescriptionItems },
   });
   publishQueueChanged({ checkInId: encounter.checkInId, clinicId: input.clinicId });
+  await syncVisitTicket(encounter.id);
   return getCheckoutPharmacy(encounter.id, input.clinicId);
 }
 
@@ -307,6 +309,7 @@ export async function openPharmacyOrder(orderId: string, clinicId: string, staff
     entityId: order.id,
     metadata: { patientId: order.encounter.patientId },
   });
+  if (order.status === 'SENT') await callVisitTicket(order.encounterId, staffId, 'PHARMACY', 'the Pharmacy');
   return toDetail(order);
 }
 
@@ -374,6 +377,8 @@ export async function completePharmacyOrder(input: CompletePharmacyOrderInput): 
     metadata: { patientId: order.encounter.patientId, itemCount: itemIds.size, notGivenCount: notGiven.size },
   });
   publishQueueChanged({ checkInId: order.encounter.checkInId, clinicId: input.clinicId });
+  // Queue ticket: done if the visit is checked out, else back to the cashier.
+  await syncVisitTicket(order.encounterId);
   return toDetail(await findOrder(order.id, input.clinicId));
 }
 

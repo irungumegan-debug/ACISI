@@ -1,7 +1,26 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api, ApiError, DoctorPresenceStatus, DoctorQueueItem, subscribeToQueue } from '../lib/api';
-import { ArrowRight, Clock, Coffee, FlaskConical, Hourglass, Stethoscope, UserRoundCheck } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  api,
+  ApiError,
+  DoctorPresenceStatus,
+  DoctorQms,
+  DoctorQueueItem,
+  subscribeToQueue,
+} from '../lib/api';
+import {
+  ArrowRight,
+  BellRing,
+  Car,
+  Clock,
+  Coffee,
+  DoorOpen,
+  FlaskConical,
+  Hourglass,
+  Stethoscope,
+  UserRoundCheck,
+  UserX,
+} from 'lucide-react';
 import { Avatar, Badge, Card, EmptyState, SkeletonList, StatusBadge } from '../components/ui';
 
 function waited(iso: string, now: number): string {
@@ -18,6 +37,12 @@ export function DoctorQueuePage() {
   const [presenceError, setPresenceError] = useState<string | null>(null);
   const [togglingPresence, setTogglingPresence] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [qms, setQms] = useState<DoctorQms>({ on: false, room: null });
+  const [roomDraft, setRoomDraft] = useState('');
+  const [editingRoom, setEditingRoom] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const [callNote, setCallNote] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -31,6 +56,7 @@ export function DoctorQueuePage() {
         if (!cancelled) {
           setItems(res.queue);
           setPresence(res.presence);
+          if (res.qms) setQms(res.qms);
         }
       });
     load().finally(() => {
@@ -58,6 +84,62 @@ export function DoctorQueuePage() {
     }
   }
 
+  async function reload(): Promise<void> {
+    const res = await api.getDoctorQueue();
+    setItems(res.queue);
+    if (res.qms) setQms(res.qms);
+  }
+
+  /** Opens the next patient at the clinic; opening calls them in (screen, chime, SMS). */
+  async function handleCallNext(): Promise<void> {
+    setCalling(true);
+    setCallNote(null);
+    try {
+      const next = await api.doctorCallNext();
+      if (next.encounterId) {
+        navigate(`/doctor/encounters/${next.encounterId}`);
+        return;
+      }
+      const skipped = [
+        next.onTheWay ? `${next.onTheWay} on the way from home` : '',
+        next.notHere ? `${next.notHere} marked not here` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      setCallNote(
+        skipped ? `Nobody at the clinic is waiting for you (${skipped}).` : 'Nobody is waiting for you.',
+      );
+    } catch (err) {
+      setCallNote(err instanceof ApiError ? err.message : 'Could not call the next patient');
+    } finally {
+      setCalling(false);
+    }
+  }
+
+  async function handleSaveRoom(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setCallNote(null);
+    try {
+      setQms(await api.setDoctorRoom(roomDraft));
+      setEditingRoom(false);
+    } catch (err) {
+      setCallNote(err instanceof ApiError ? err.message : 'Could not save the room name');
+    }
+  }
+
+  async function handleNotHere(encounterId: string): Promise<void> {
+    setCallNote(null);
+    try {
+      await api.doctorNotHere(encounterId);
+      setCallNote(
+        'Marked not here. The front desk can bring them back to the front of the line (Queue board).',
+      );
+      await reload();
+    } catch (err) {
+      setCallNote(err instanceof ApiError ? err.message : 'Could not mark the patient not here');
+    }
+  }
+
   const current = items.filter((i) => i.status === 'IN_CONSULTATION');
   const waiting = items.filter((i) => i.status !== 'IN_CONSULTATION');
 
@@ -68,7 +150,70 @@ export function DoctorQueuePage() {
           <h1 className="font-display text-2xl font-bold tracking-tight text-navy-900 sm:text-[28px]">Today&apos;s queue</h1>
           <p className="mt-1 text-sm text-ink-500">Only patients checked in to your department appear here.</p>
         </div>
+        <button
+          onClick={() => void handleCallNext()}
+          disabled={calling || current.length > 0}
+          title={current.length > 0 ? 'Finish the patient you are seeing first' : undefined}
+          className="btn-gold min-h-11 px-5 py-2.5 text-sm disabled:opacity-50"
+        >
+          <BellRing size={16} aria-hidden /> {calling ? 'Calling…' : 'Call next patient'}
+        </button>
       </div>
+
+      {qms.on && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-card">
+          <DoorOpen size={18} aria-hidden className="text-navy-700" />
+          {qms.room && !editingRoom ? (
+            <>
+              <span>
+                Patients are called to <strong className="text-navy-900">{qms.room}</strong> (waiting-room
+                screen and SMS).
+              </span>
+              <button
+                onClick={() => {
+                  setRoomDraft(qms.room ?? '');
+                  setEditingRoom(true);
+                }}
+                className="font-semibold text-navy-700 underline"
+              >
+                Change
+              </button>
+            </>
+          ) : (
+            <form onSubmit={(e) => void handleSaveRoom(e)} className="flex flex-wrap items-center gap-2">
+              <label htmlFor="doctor-room">Your room, as patients will see it:</label>
+              <input
+                id="doctor-room"
+                value={roomDraft}
+                onChange={(e) => setRoomDraft(e.target.value)}
+                placeholder="e.g. Room 2"
+                maxLength={30}
+                className="min-h-10 rounded-lg border border-slate-300 px-3 py-1.5"
+              />
+              <button
+                type="submit"
+                className="min-h-10 rounded-full bg-navy-900 px-4 py-1.5 font-semibold text-white"
+              >
+                Save
+              </button>
+              {!qms.room && (
+                <span className="text-xs text-ink-500">
+                  Until you set it, patients are called to your name.
+                </span>
+              )}
+            </form>
+          )}
+        </div>
+      )}
+
+      {callNote && (
+        <p
+          role="status"
+          className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-ink-700"
+        >
+          {callNote}
+        </p>
+      )}
 
       {(presence === 'IN' || presence === 'OUT') && (
         <div
@@ -119,24 +264,58 @@ export function DoctorQueuePage() {
               </h2>
               <div className="space-y-3">
                 {current.map((item) => (
-                  <Link
-                    key={item.encounterId}
-                    to={`/doctor/encounters/${item.encounterId}`}
-                    className="group relative flex flex-wrap items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-navy-700 via-navy-900 to-navy-950 p-5 text-white shadow-raised ring-1 ring-gold-500/40 sm:p-6"
-                  >
-                    <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-foil" />
-                    <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gold-400/15 blur-2xl" />
-                    <Avatar name={item.patientName} size="lg" className="relative ring-2 ring-gold-400/60" />
-                    <div className="relative min-w-0 flex-1">
-                      <p className="truncate font-display text-2xl font-bold tracking-tight">{item.patientName}</p>
-                      <p className="mt-0.5 text-sm text-slate-300">
-                        {item.patientCode} · checked in {new Date(item.waitingSince).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false })}
-                      </p>
-                    </div>
-                    <span className="btn-gold relative min-h-11 px-5 py-2.5 text-sm">
-                      Open consultation <ArrowRight size={16} aria-hidden className="transition group-hover:translate-x-0.5" />
-                    </span>
-                  </Link>
+                  <div key={item.encounterId}>
+                    <Link
+                      to={`/doctor/encounters/${item.encounterId}`}
+                      className="group relative flex flex-wrap items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-navy-700 via-navy-900 to-navy-950 p-5 text-white shadow-raised ring-1 ring-gold-500/40 sm:p-6"
+                    >
+                      <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-foil" />
+                      <span
+                        aria-hidden
+                        className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gold-400/15 blur-2xl"
+                      />
+                      <Avatar
+                        name={item.patientName}
+                        size="lg"
+                        className="relative ring-2 ring-gold-400/60"
+                      />
+                      <div className="relative min-w-0 flex-1">
+                        <p className="truncate font-display text-2xl font-bold tracking-tight">
+                          {item.patientName}
+                        </p>
+                        <p className="mt-0.5 text-sm text-slate-300">
+                          {item.patientCode} · checked in{' '}
+                          {new Date(item.waitingSince).toLocaleTimeString('en-KE', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false,
+                          })}
+                        </p>
+                      </div>
+                      <span className="btn-gold relative min-h-11 px-5 py-2.5 text-sm">
+                        Open consultation{' '}
+                        <ArrowRight
+                          size={16}
+                          aria-hidden
+                          className="transition group-hover:translate-x-0.5"
+                        />
+                      </span>
+                    </Link>
+                    {item.ticket?.status === 'CALLED' && (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-2 text-sm text-ink-700">
+                        <span>
+                          Ticket <strong className="text-navy-900">{item.ticket.number}</strong> called to{' '}
+                          {item.ticket.calledTo ?? 'your room'}.
+                        </span>
+                        <button
+                          onClick={() => void handleNotHere(item.encounterId)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 font-semibold text-navy-900 hover:border-red-400"
+                        >
+                          <UserX size={15} aria-hidden /> Not here
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             </section>
@@ -157,7 +336,17 @@ export function DoctorQueuePage() {
                       to={`/doctor/encounters/${item.encounterId}`}
                       className="relative flex items-center gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card transition before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-amber-500 hover:shadow-raised"
                     >
-                      <span className="w-6 text-center font-display text-lg font-bold text-ink-400">{i + 1}</span>
+                      <span className="w-6 text-center font-display text-lg font-bold text-ink-400">
+                        {i + 1}
+                      </span>
+                      {item.ticket && (
+                        <span
+                          className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-sm font-bold text-white"
+                          title="Queue ticket"
+                        >
+                          {item.ticket.number}
+                        </span>
+                      )}
                       <Avatar name={item.patientName} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-display font-semibold text-navy-900">{item.patientName}</p>
@@ -177,6 +366,14 @@ export function DoctorQueuePage() {
                         {item.criticalResults ? (
                           <Badge tone="danger" icon={FlaskConical}>
                             Critical result
+                          </Badge>
+                        ) : item.ticket?.onTheWay ? (
+                          <Badge tone="warning" icon={Car}>
+                            On the way
+                          </Badge>
+                        ) : item.ticket?.status === 'NO_SHOW' ? (
+                          <Badge tone="warning" icon={UserX}>
+                            Not here
                           </Badge>
                         ) : item.backFromLab ? (
                           <Badge tone="blue" icon={FlaskConical}>
