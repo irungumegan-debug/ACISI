@@ -3,20 +3,6 @@
 USSD-first clinic management platform for small clinics in Kenya. See
 `README.md` for setup and `docs/ARCHITECTURE.md` for the system design.
 
-## Open reminders (remove once done)
-
-- **Test the QMS release at the start of the next chat (owner asked, 5 Dec
-  2026).** PR #84 (per-room feedback + check in from home) was merged and
-  deployed 5 Dec; the live API answers. Not yet tested on the live site.
-  Remind the owner first thing and walk them through: Queue setup (room
-  types, reprint the QR poster, switch on "Check in from home", hours,
-  daily limit), check in from home with their own Safaricom phone, two
-  tickets at the Queue board, Call next twice (the ticket from home is
-  passed over and gets "your turn now"), scan the poster with the same
-  phone (next Call next calls it), finish a visit and rate each room, then
-  Queue reports and My desk. Runbook: "Check in from home". Strathmore
-  rehearsal Wed 9 Dec, go-live Thu 10 Dec.
-
 ## Planned features
 
 - **Outpatient first (owner, 24 Nov 2026):** ACISI is an outpatient system;
