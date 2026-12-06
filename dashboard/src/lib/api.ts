@@ -617,6 +617,19 @@ export interface DoctorQueueItem {
   backFromLab?: boolean;
   /** Signed results the lab flagged critical. */
   criticalResults?: number;
+  /** The visit's queue ticket, when the clinic's queue (QMS) is on. */
+  ticket?: {
+    number: string;
+    status: 'WAITING' | 'CALLED' | 'DONE' | 'NO_SHOW' | 'CANCELLED';
+    onTheWay: boolean;
+    calledTo: string | null;
+  } | null;
+}
+
+/** The queue as the doctor sees it: on for this clinic, and the room name patients are sent to. */
+export interface DoctorQms {
+  on: boolean;
+  room: string | null;
 }
 
 export type AppointmentStatus = 'REQUESTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
@@ -1235,6 +1248,12 @@ export const qmsApi = {
   regenerateJoinPoster() {
     return request<{ ok: true }>('/qms/join-poster/regenerate', { method: 'POST' });
   },
+  screenLink() {
+    return request<{ url: string }>('/qms/screen');
+  },
+  regenerateScreenLink() {
+    return request<{ url: string }>('/qms/screen/regenerate', { method: 'POST' });
+  },
   createTicket(input: { phone?: string | null; servicePointId?: string; priority?: boolean }) {
     return request<QmsCreatedTicket>('/qms/tickets', { method: 'POST', body: JSON.stringify(input) });
   },
@@ -1687,7 +1706,27 @@ export const api = {
   },
 
   getDoctorQueue() {
-    return request<{ queue: DoctorQueueItem[]; presence: DoctorPresenceStatus }>('/doctor/queue');
+    return request<{ queue: DoctorQueueItem[]; presence: DoctorPresenceStatus; qms?: DoctorQms }>(
+      '/doctor/queue',
+    );
+  },
+
+  /** The next patient at the clinic to open (opening calls them in). */
+  doctorCallNext() {
+    return request<{ encounterId: string | null; onTheWay: number; notHere: number }>(
+      '/doctor/queue/call-next',
+      { method: 'POST' },
+    );
+  },
+
+  setDoctorRoom(room: string) {
+    return request<DoctorQms>('/doctor/room', { method: 'PUT', body: JSON.stringify({ room }) });
+  },
+
+  doctorNotHere(encounterId: string) {
+    return request<{ ok: true }>(`/doctor/encounters/${encodeURIComponent(encounterId)}/not-here`, {
+      method: 'POST',
+    });
   },
 
   getDoctorAppointmentsToday() {

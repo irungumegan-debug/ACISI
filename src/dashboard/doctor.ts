@@ -6,6 +6,7 @@ import {
   EncounterNotConsultableError,
   InvalidPinError,
   PinLockedOutError,
+  assertEncounterInDoctorQueue,
   getDoctorQueue,
   getEncounterForDoctor,
   submitConsultation,
@@ -34,6 +35,14 @@ import {
 import { dhaDisplay, dhaTerminologyList, searchProducts, suggestedDoseUnit, suggestedRoute } from '../services/dhaTerminology';
 import { doctorQueueFilter } from '../services/doctorScope';
 import { prisma } from '../db/prisma';
+import {
+  doctorQms,
+  nextVisitToCall,
+  setDoctorRoom,
+  ticketsForVisits,
+  visitNotHere,
+} from '../qms/visitTicket';
+import { ticketLabel } from '../qms/smsText';
 
 export const doctorRouter = Router();
 
@@ -68,7 +77,81 @@ doctorRouter.get('/queue', async (req, res) => {
     getDoctorQueue(clinicId, departmentsOf(res), staffId),
     findActiveStaffById(staffId),
   ]);
-  res.json({ queue, presence: staff ? getDoctorPresenceStatus(staff) : 'NOT_IN_YET' });
+  const qms = await doctorQms(clinicId, staffId);
+  const tickets = qms.on ? await ticketsForVisits(queue.map((q) => q.encounterId)) : new Map();
+  res.json({
+    queue: queue.map((q) => {
+      const t = tickets.get(q.encounterId);
+      return {
+        ...q,
+        ticket: t
+          ? { number: ticketLabel(t.number), status: t.status, onTheWay: t.onTheWay, calledTo: t.calledTo }
+          : null,
+      };
+    }),
+    presence: staff ? getDoctorPresenceStatus(staff) : 'NOT_IN_YET',
+    qms,
+  });
+});
+
+/**
+ * Call next: the first patient in this doctor's queue who is at the clinic
+ * (patients from home who haven't arrived and "Not here" patients are
+ * skipped). The screen opens that visit, which calls the patient in.
+ */
+doctorRouter.post('/queue/call-next', async (req, res) => {
+  const { clinicId, staffId } = (req as AuthenticatedRequest).dashboardSession;
+  const queue = await getDoctorQueue(clinicId, departmentsOf(res), staffId);
+  const current = queue.find((q) => q.status === 'IN_CONSULTATION');
+  if (current) {
+    res
+      .status(409)
+      .json({
+        error: 'Finish the patient you are seeing first (sign the consultation or send them to the lab).',
+        encounterId: current.encounterId,
+      });
+    return;
+  }
+  res.json(await nextVisitToCall(queue));
+});
+
+const roomSchema = z.object({
+  room: z.string().trim().min(1, 'Give your room a name, e.g. "Room 2"').max(30),
+});
+
+/** The room name patients see on the screen and in the SMS ("please go to Room 2"). */
+doctorRouter.put('/room', async (req, res) => {
+  const parsed = roomSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Check the room name' });
+    return;
+  }
+  const { clinicId, staffId } = (req as AuthenticatedRequest).dashboardSession;
+  const qms = await setDoctorRoom(clinicId, staffId, parsed.data.room);
+  if (!qms) {
+    res.status(409).json({ error: 'The queue is not set up for this clinic.' });
+    return;
+  }
+  res.json(qms);
+});
+
+/** Called but didn't come: "Not here" (the front desk can bring them back); the visit waits again. */
+doctorRouter.post('/encounters/:id/not-here', async (req, res) => {
+  const { clinicId, staffId } = (req as unknown as AuthenticatedRequest).dashboardSession;
+  try {
+    await assertEncounterInDoctorQueue(req.params.id as string, clinicId, departmentsOf(res), staffId);
+  } catch (err) {
+    if (err instanceof EncounterNotAccessibleError) {
+      res.status(404).json({ error: 'Patient not found in your queue' });
+      return;
+    }
+    throw err;
+  }
+  if (!(await visitNotHere(req.params.id as string, clinicId, staffId))) {
+    res.status(409).json({ error: 'This patient has not been called.' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 const presenceSchema = z.object({ status: z.enum(['IN', 'OUT']) });

@@ -178,5 +178,16 @@ export const QMS_REMOTE_DEFAULT_SERVICE_MINUTES = 10;
 /** Check in from home: at most this many remote tickets per address in QMS_JOIN_WINDOW_SECONDS. */
 export const QMS_REMOTE_JOIN_LIMIT = 3;
 
+/**
+ * ACISI clinics: a patient who checked in from the portal (or USSD) gets
+ * "leave now" when the estimated wait reaches this many minutes (the portal
+ * doesn't ask their travel time).
+ */
+export const QMS_VISIT_DEFAULT_TRAVEL_MINUTES = 30;
+
+/** Waiting-room screen: calls shown from the last this many minutes (newest first, at most QMS_SCREEN_MAX_CALLS). */
+export const QMS_SCREEN_WINDOW_MINUTES = 20;
+export const QMS_SCREEN_MAX_CALLS = 8;
+
 /** Host printed in SMS links (no https:// to keep the SMS short). */
 export const QMS_LINK_HOST = 'acisi.co.ke';

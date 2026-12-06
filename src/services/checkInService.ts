@@ -16,6 +16,7 @@ import { publishCheckInFailed, publishCheckInPaid, publishQueueChanged } from '.
 import { getOutstandingFees, liftRestrictionIfClear, settleOutstandingFees } from './feeService';
 import { assignDoctorForCheckIn } from './doctorAssignmentService';
 import { findArrivalMatch, getAppointmentForArrival, markAppointmentCompleted } from './appointmentService';
+import { syncCheckInTicket } from '../qms/visitTicket';
 
 interface InitiateCheckInInput {
   ussdSessionId: string;
@@ -88,6 +89,8 @@ export async function initiateCheckIn(input: InitiateCheckInInput): Promise<Init
     return created;
   });
   publishQueueChanged({ checkInId: checkIn.id, clinicId: checkIn.clinicId });
+  // Queue ticket (if the clinic's queue is on): live place in line, "leave now", arrival by poster scan.
+  await syncCheckInTicket(checkIn.id);
 
   // The appointment is "done" the moment it produces a real arrival — this
   // CheckIn's own status (PENDING_PAYMENT/PAID/FAILED) tracks payment
@@ -217,6 +220,7 @@ async function claimPaid(
     return tx.checkIn.findUniqueOrThrow({ where: { id: checkIn.id }, include: { patient: true } });
   });
   if (!updated) return null;
+  if (!alreadyQueued) await syncCheckInTicket(updated.id);
 
   if (checkIn.feeSettledAt) {
     // A later payment had already covered this fee, and now M-Pesa (or front

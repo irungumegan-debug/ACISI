@@ -1,8 +1,9 @@
 # ACISI QMS (queue management)
 
 The queue on its own, for hospitals that keep their own records system, or
-inside a full ACISI clinic. No TV, speakers or kiosk: patients follow the
-queue on their own phone (SMS and a live page). Setup and deploy:
+inside a full ACISI clinic. Patients follow the queue on their own phone
+(SMS and a live page); an optional waiting-room screen (any TV or tablet)
+shows calls with a chime. No speakers or kiosk needed. Setup and deploy:
 `deploy/RUNBOOK.md`, "ACISI QMS: queue management".
 
 ## The flow
@@ -30,6 +31,62 @@ queue on their own phone (SMS and a live page). Setup and deploy:
    the help you came for?" (Yes / Partly / No), "How likely are you to
    recommend this clinic?" (0-10) and an optional comment. English and
    Kiswahili.
+
+## ACISI clinics: one ticket for the whole visit
+
+In a full ACISI clinic with the queue on (not queue-only), every visit gets
+one QMS ticket and the same number follows the patient from room to room.
+Code: `src/qms/visitTicket.ts` (never blocks or undoes clinical work).
+
+```mermaid
+flowchart TD
+  R["Remote check-in<br/>web link (USSD when live)"] --> F["Check-in fee<br/>free for now (CHECKIN_FEE_ENABLED off)"]
+  F --> P["Pending arrival<br/>live position, 'leave now' SMS"]
+  P --> A["Arrive at clinic<br/>scan door QR or desk taps Arrived"]
+  W["Walk-in<br/>front desk adds patient"] --> Q
+  A --> Q["Waiting queue<br/>live position for everyone"]
+  Q --> C["Called<br/>screen, chime and SMS"]
+  C -. "Not here" .-> N["Not here yet<br/>no-show; desk can bring back"]
+  C --> D["Consultation<br/>doctor taps Call next"]
+  D --> L["Lab<br/>same ticket moves on"]
+  D --> PH["Pharmacy<br/>same ticket moves on"]
+  D --> B["Billing<br/>clinic's own till"]
+  L --> D
+  L --> X
+  PH --> X["Exit and feedback<br/>SMS rating, dashboard data"]
+  B --> X
+```
+
+| The visit | The ticket |
+|---|---|
+| Starts: walk-in, or staff checking in a booking | Doctor line, at the clinic |
+| Starts: check-in from the portal (or USSD once live) | Doctor line, **on the way** (called only once arrived: poster scan or desk "Arrived"); "leave now" when the wait reaches 30 min (`QMS_VISIT_DEFAULT_TRAVEL_MINUTES`) |
+| Doctor presses **Call next** or opens a waiting patient | Called to the doctor's room (screen, chime, SMS). Call next skips patients on the way and "Not here" |
+| Doctor presses **Not here** | No-show (front desk: Bring back); the visit waits again |
+| Lab tests requested / results signed | Lab line / back to the Doctor line |
+| Lab opens the order | Called to the lab |
+| Consultation signed | Cashier line (Reception if no Cashier line); Pharmacy line while a prescription is with the pharmacy |
+| Front desk opens checkout / pharmacy opens the order | Called to the cashier / pharmacy |
+| Checked out (and medicines given, if sent) | Done: feedback SMS |
+
+Set up lines with these room types: Doctor, Lab, Pharmacy, Cashier. A
+step with no line of its type leaves the ticket where it is. Doctors name
+their room on their queue page ("Room 2"); until then patients are called
+to the doctor's name. The patient's phone goes on the ticket unless they
+said they don't want SMS; the visit's own "nearly next" SMS is then left to
+the queue. The ticket's link to the visit is cleared when it closes (and
+at the end of the day), so feedback can't be traced to the patient.
+
+## Waiting-room screen
+
+Queue setup → Waiting-room screen: a link (`acisi.co.ke/screen/<code>`) to
+open on a TV, tablet or laptop. Shows each call big ("047 → Room 2") with a
+chime, earlier calls, and how many wait per line. Ticket numbers and room
+names only, never names. Tap once to switch the sound on (browsers need
+it). "New link" stops old screens. Code: `src/qms/screenService.ts`,
+`web/src/pages/queue/QueueScreenPage.tsx`.
+
+![Waiting-room screen](qms-waiting-room-screen.png)
 
 ## Check in from home
 

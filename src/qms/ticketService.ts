@@ -118,6 +118,8 @@ export interface CreateTicketInput {
   staffId?: string;
   /** REMOTE only: the patient's travel time (minutes). */
   travelMinutes?: number;
+  /** ACISI clinics: the visit this ticket follows (src/qms/visitTicket.ts). */
+  encounterId?: string;
 }
 
 export interface CreatedTicket {
@@ -160,14 +162,27 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
             travelMinutes: input.source === 'REMOTE' ? input.travelMinutes ?? null : null,
             servicePointId: point.id,
             createdByStaffId: input.staffId ?? null,
+            encounterId: input.encounterId ?? null,
           },
         });
         await tx.qmsTicketStep.create({ data: { ticketId: created.id, clinicId: input.clinicId, servicePointId: point.id, joinedAt: created.joinedLineAt } });
         return created;
       });
     } catch (err) {
-      // Two tickets taken at the same moment got the same number: try again.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue;
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        // The visit got its ticket a moment ago (two updates at once): nothing more to do.
+        if (
+          input.encounterId &&
+          (await prisma.qmsTicket.findUnique({
+            where: { encounterId: input.encounterId },
+            select: { id: true },
+          }))
+        ) {
+          throw new QmsError('This visit already has a ticket.', 409);
+        }
+        // Two tickets taken at the same moment got the same number: try again.
+        continue;
+      }
       throw err;
     }
   }
@@ -420,12 +435,25 @@ export async function bringBack(staffId: string, clinicId: string, ticketId: str
 
 export async function cancelTicket(staffId: string, clinicId: string, ticketId: string): Promise<void> {
   const ticket = await loadTicket(clinicId, ticketId);
-  if (ticket.status !== 'WAITING' && ticket.status !== 'CALLED') throw new QmsError('This ticket is already closed.');
+  if (ticket.status !== 'WAITING' && ticket.status !== 'CALLED')
+    throw new QmsError('This ticket is already closed.');
+  await closeCancelled(ticket, staffId);
+}
+
+/** Ends a ticket without a visit (cancelled by staff, or its ACISI visit is gone). No feedback SMS. */
+export async function closeCancelled(ticket: QmsTicket, staffId?: string): Promise<void> {
   const now = new Date();
-  await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { status: 'CANCELLED', closedAt: now } });
+  await prisma.qmsTicket.update({
+    where: { id: ticket.id },
+    data: { status: 'CANCELLED', closedAt: now, encounterId: null },
+  });
   const step = await openStep(ticket.id);
-  if (step) await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { endedAt: now, outcome: 'CANCELLED' } });
-  await audit(staffId, clinicId, 'QMS_TICKET_CANCELLED', ticket);
+  if (step)
+    await prisma.qmsTicketStep.update({
+      where: { id: step.id },
+      data: { endedAt: now, outcome: 'CANCELLED' },
+    });
+  await auditAs(staffId, ticket, 'QMS_TICKET_CANCELLED');
 }
 
 export interface FinishInput {
@@ -479,24 +507,91 @@ export async function finishTicket(staffId: string, clinicId: string, ticketId: 
     returnServicePointId = null;
   }
 
-  const now = new Date();
-  const step = await openStep(ticket.id);
-  if (step) await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { endedAt: now, outcome: targetId ? 'SENT_ON' : 'DONE' } });
-  const name = await clinicName(clinicId);
-
   if (!targetId) {
-    const done = await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { status: 'DONE', closedAt: now, returnToStaffId: null, returnServicePointId: null } });
-    await audit(staffId, clinicId, 'QMS_TICKET_DONE', done);
-    if (await smsTicket(done, feedbackSms({ clinicName: name, publicCode: done.publicCode }), 'QMS_FEEDBACK')) {
-      await prisma.qmsTicket.update({ where: { id: done.id }, data: { feedbackSmsSentAt: new Date() } });
-    }
+    await endVisit(ticket, staffId);
     return { status: 'DONE' };
   }
+  const moved = await sendOn(ticket, targetId, { returnToStaffId, returnServicePointId }, staffId, {
+    returnToMe: Boolean(input.returnToMe),
+  });
+  return { status: 'MOVED', servicePointName: moved.servicePointName, peopleAhead: moved.peopleAhead };
+}
 
+async function auditAs(
+  staffId: string | undefined,
+  ticket: QmsTicket,
+  action: string,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  if (staffId) return audit(staffId, ticket.clinicId, action, ticket, metadata);
+  await recordAuditEvent({
+    actorType: 'SYSTEM',
+    clinicId: ticket.clinicId,
+    action,
+    entityType: 'QmsTicket',
+    entityId: ticket.id,
+    metadata: { number: ticket.number, ...metadata },
+  });
+}
+
+/**
+ * The visit is over: the ticket is DONE and the patient gets the feedback
+ * link. A ticket that followed an ACISI visit lets go of it here, so the
+ * feedback that comes afterwards can't be traced back to the patient.
+ * staffId absent: the system closed it (the ACISI visit finished).
+ */
+export async function endVisit(ticket: QmsTicket, staffId?: string): Promise<void> {
+  const now = new Date();
+  const step = await openStep(ticket.id);
+  if (step)
+    await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { endedAt: now, outcome: 'DONE' } });
+  const done = await prisma.qmsTicket.update({
+    where: { id: ticket.id },
+    data: {
+      status: 'DONE',
+      closedAt: now,
+      returnToStaffId: null,
+      returnServicePointId: null,
+      encounterId: null,
+    },
+  });
+  await auditAs(staffId, done, 'QMS_TICKET_DONE');
+  if (
+    await smsTicket(
+      done,
+      feedbackSms({ clinicName: await clinicName(done.clinicId), publicCode: done.publicCode }),
+      'QMS_FEEDBACK',
+    )
+  ) {
+    await prisma.qmsTicket.update({ where: { id: done.id }, data: { feedbackSmsSentAt: new Date() } });
+  }
+}
+
+/**
+ * The patient joins another line (and stays seated until someone there
+ * calls them); SMS "next is <room>". Works from any open status: a no-show
+ * whose ACISI visit carried on anyway is clearly here, so it is back in
+ * line. A patient from home who is being sent on was served, so has arrived.
+ */
+export async function sendOn(
+  ticket: QmsTicket,
+  targetId: string,
+  hold: { returnToStaffId: string | null; returnServicePointId: string | null } = {
+    returnToStaffId: null,
+    returnServicePointId: null,
+  },
+  staffId?: string,
+  metadata: Record<string, unknown> = {},
+): Promise<{ servicePointName?: string; peopleAhead: number }> {
+  const now = new Date();
+  const step = await openStep(ticket.id);
+  if (step)
+    await prisma.qmsTicketStep.update({ where: { id: step.id }, data: { endedAt: now, outcome: 'SENT_ON' } });
   const moved = await prisma.qmsTicket.update({
     where: { id: ticket.id },
     data: {
       status: 'WAITING',
+      closedAt: null,
       servicePointId: targetId,
       joinedLineAt: now,
       calledAt: null,
@@ -504,19 +599,84 @@ export async function finishTicket(staffId: string, clinicId: string, ticketId: 
       calledDeskLabel: null,
       callSmsCount: 0,
       nearlyNextSentAt: null,
-      returnToStaffId,
-      returnServicePointId,
+      ...hold,
+      ...(isOnTheWay(ticket) && step?.calledAt ? { arrivedAt: now } : {}),
     },
   });
-  await prisma.qmsTicketStep.create({ data: { ticketId: moved.id, clinicId, servicePointId: targetId, joinedAt: now } });
+  await prisma.qmsTicketStep.create({
+    data: { ticketId: moved.id, clinicId: moved.clinicId, servicePointId: targetId, joinedAt: now },
+  });
   const target = await prisma.qmsServicePoint.findUnique({ where: { id: targetId }, select: { name: true } });
   const ahead = await peopleAhead(moved);
-  if (moved.qmsPhone) {
-    await smsTicket(moved, movedSms({ clinicName: name, number: moved.number, pointName: target?.name ?? 'the next step', peopleAhead: ahead }), 'QMS_TICKET');
-    if (ahead <= QMS_NEARLY_NEXT_AHEAD) await prisma.qmsTicket.update({ where: { id: moved.id }, data: { nearlyNextSentAt: new Date() } });
+  // A patient still at home hears from "leave now" instead.
+  if (moved.qmsPhone && !isOnTheWay(moved)) {
+    await smsTicket(
+      moved,
+      movedSms({
+        clinicName: await clinicName(moved.clinicId),
+        number: moved.number,
+        pointName: target?.name ?? 'the next step',
+        peopleAhead: ahead,
+      }),
+      'QMS_TICKET',
+    );
+    if (ahead <= QMS_NEARLY_NEXT_AHEAD)
+      await prisma.qmsTicket.update({ where: { id: moved.id }, data: { nearlyNextSentAt: new Date() } });
   }
-  await audit(staffId, clinicId, 'QMS_TICKET_SENT_ON', moved, { fromServicePointId: ticket.servicePointId, toServicePointId: targetId, returnToMe: Boolean(input.returnToMe) });
-  return { status: 'MOVED', servicePointName: target?.name, peopleAhead: ahead };
+  await auditAs(staffId, moved, 'QMS_TICKET_SENT_ON', {
+    fromServicePointId: ticket.servicePointId,
+    toServicePointId: targetId,
+    ...metadata,
+  });
+  return { servicePointName: target?.name, peopleAhead: ahead };
+}
+
+/**
+ * Calls one particular patient to this staff member's room (ACISI: the
+ * doctor opening a patient or pressing Call next, the lab or pharmacy
+ * opening their order). Screen, chime and SMS as for Call next. The desk
+ * moves to the ticket's line if the staff member was set up elsewhere;
+ * without a desk, `fallbackLabel` names the room ("Dr Achieng", "Lab").
+ * A patient from home who is being called in is treated as arrived.
+ * Returns null when the ticket can't be called (closed, or with someone else).
+ */
+export async function callTicket(
+  staffId: string,
+  clinicId: string,
+  ticketId: string,
+  fallbackLabel: string,
+): Promise<QmsTicket | null> {
+  const ticket = await loadTicket(clinicId, ticketId);
+  if (ticket.status === 'CALLED' && ticket.calledByStaffId === staffId) return ticket;
+  if (ticket.status !== 'WAITING' && ticket.status !== 'NO_SHOW') return null;
+  let desk = await getDesk(staffId);
+  if (
+    !desk ||
+    desk.clinicId !== clinicId ||
+    desk.servicePointId !== ticket.servicePointId ||
+    desk.status !== 'AVAILABLE'
+  ) {
+    const label =
+      desk && desk.clinicId === clinicId ? desk.label : fallbackLabel.trim().slice(0, 30) || 'the desk';
+    desk = await setDesk({
+      staffId,
+      clinicId,
+      servicePointId: ticket.servicePointId,
+      label,
+      status: 'AVAILABLE',
+    });
+  }
+  if (ticket.status === 'NO_SHOW') {
+    // Opened again after "Not here": they've turned up.
+    const now = new Date();
+    await prisma.qmsTicket.update({ where: { id: ticket.id }, data: { status: 'WAITING', closedAt: null } });
+    if (!(await openStep(ticket.id)))
+      await prisma.qmsTicketStep.create({
+        data: { ticketId: ticket.id, clinicId, servicePointId: ticket.servicePointId, joinedAt: now },
+      });
+  }
+  if (isOnTheWay(ticket)) await markArrived(clinicId, ticket.id);
+  return claimCall(await loadTicket(clinicId, ticket.id), staffId, clinicId, desk);
 }
 
 /** Moves every waiting ticket from one service point to another (e.g. a room closed for the day). */

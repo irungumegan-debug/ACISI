@@ -1,5 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, House, MessageSquareText, Plus, Printer, QrCode, Route } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  House,
+  MessageSquareText,
+  Monitor,
+  Plus,
+  Printer,
+  QrCode,
+  Route,
+} from 'lucide-react';
 import { qmsApi, QmsRemoteSettings, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { errorText, Notice } from './qmsShared';
@@ -129,6 +140,7 @@ export function QmsSetupPage() {
         </div>
         <div className="space-y-5">
           <PosterCard />
+          <ScreenCard />
           <RemoteCard />
           {roomTypes.length > 0 && (
             <Card title="Feedback questions by room type" icon={MessageSquareText}>
@@ -279,6 +291,69 @@ function PosterCard() {
         </div>
       ) : (
         !error && <SkeletonList rows={2} />
+      )}
+    </Card>
+  );
+}
+
+/** The waiting-room screen: a link to open on a TV or tablet at the clinic (numbers and rooms only, with a chime). */
+function ScreenCard() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    qmsApi
+      .screenLink()
+      .then((r) => setUrl(r.url))
+      .catch((err) => setError(errorText(err)));
+  }, []);
+
+  return (
+    <Card title="Waiting-room screen" icon={Monitor}>
+      {error && <Notice tone="error">{error}</Notice>}
+      <p className="text-sm text-ink-500">
+        Open this link on a TV, tablet or laptop in the waiting room and tap the screen once to switch the
+        sound on. Each call shows big (&quot;047 → Room 2&quot;) with a chime, as the SMS goes out. Ticket
+        numbers and rooms only, never names.
+      </p>
+      {url ? (
+        <>
+          <p className="mt-3 break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-sm text-navy-900">
+            {url}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a className={btn.primary} href={url} target="_blank" rel="noreferrer">
+              <Monitor size={16} aria-hidden /> Open screen
+            </a>
+            <button
+              type="button"
+              className={btn.secondary}
+              onClick={() =>
+                void navigator.clipboard.writeText(url).then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                })
+              }
+            >
+              <Copy size={16} aria-hidden /> {copied ? 'Copied' : 'Copy link'}
+            </button>
+            <button
+              type="button"
+              className={btn.secondary}
+              onClick={() => {
+                if (!confirm('Make a new screen link? Screens open on the old link stop updating.')) return;
+                void qmsApi
+                  .regenerateScreenLink()
+                  .then((r) => setUrl(r.url))
+                  .catch((err) => setError(errorText(err)));
+              }}
+            >
+              New link
+            </button>
+          </div>
+        </>
+      ) : (
+        !error && <SkeletonList rows={1} />
       )}
     </Card>
   );

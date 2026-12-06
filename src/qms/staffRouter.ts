@@ -28,6 +28,7 @@ import {
 } from './ticketService';
 import { addDays, buildReport, mondayOf, weeklySummary } from './reportService';
 import { newJoinCode } from './joinCode';
+import { newScreenCode } from './screenService';
 import { HHMM, kenyaClock, newRemoteCode } from './remoteService';
 import { QMS_REMOTE_GRACE_MINUTES } from './constants';
 
@@ -158,6 +159,37 @@ qmsStaffRouter.post('/join-poster/regenerate', requireAdmin, async (req, res) =>
   await prisma.clinic.update({ where: { id: clinicId }, data: { qmsJoinCode: await newJoinCode() } });
   await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_JOIN_CODE_REGENERATED', entityType: 'Clinic', entityId: clinicId });
   res.json({ ok: true });
+});
+
+/* ------------------------------------------------ waiting-room screen */
+
+async function screenLink(clinicId: string) {
+  const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { qmsScreenCode: true } });
+  let code = clinic?.qmsScreenCode;
+  if (!code) {
+    code = await newScreenCode();
+    await prisma.clinic.update({ where: { id: clinicId }, data: { qmsScreenCode: code } });
+  }
+  return { url: `https://${QMS_LINK_HOST}/screen/${code}` };
+}
+
+qmsStaffRouter.get('/screen', requireAdmin, async (req, res) => {
+  res.json(await screenLink(session(req).clinicId));
+});
+
+qmsStaffRouter.post('/screen/regenerate', requireAdmin, async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  await prisma.clinic.update({ where: { id: clinicId }, data: { qmsScreenCode: await newScreenCode() } });
+  await recordAuditEvent({
+    actorType: 'STAFF',
+    actorId: staffId,
+    staffId,
+    clinicId,
+    action: 'QMS_SCREEN_CODE_REGENERATED',
+    entityType: 'Clinic',
+    entityId: clinicId,
+  });
+  res.json(await screenLink(clinicId));
 });
 
 /* ------------------------------------------------- check in from home */

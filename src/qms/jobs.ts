@@ -57,10 +57,12 @@ export async function sweepQms(now: Date = new Date()): Promise<{ nearlyNext: nu
   return { nearlyNext, reminders, alerts: raised, leaveNow: remote.leaveNow, remoteEnded: remote.ended };
 }
 
-/** Hourly: phone numbers kept only for the day; tickets from earlier days closed. */
+/** Hourly: phone numbers and visit links kept only for the day; tickets from earlier days closed. */
 export async function qmsDailyCleanup(now: Date = new Date()): Promise<{ phonesDeleted: number; ticketsClosed: number }> {
   const today = kenyaToday(now);
   const phones = await prisma.qmsTicket.updateMany({ where: { day: { lt: today }, qmsPhone: { not: null } }, data: { qmsPhone: null, phoneDeletedAt: now } });
+  // The link to an ACISI visit is only for the day too (it is cleared on close; this catches the rest).
+  await prisma.qmsTicket.updateMany({ where: { day: { lt: today }, encounterId: { not: null } }, data: { encounterId: null } });
   const stale = await prisma.qmsTicket.findMany({ where: { day: { lt: today }, status: { in: ['WAITING', 'CALLED'] } }, select: { id: true } });
   for (const t of stale) {
     await prisma.qmsTicket.update({ where: { id: t.id }, data: { status: 'CANCELLED', closedAt: now } });

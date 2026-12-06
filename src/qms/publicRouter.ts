@@ -5,6 +5,7 @@ import { QMS_JOIN_LIMIT, QMS_JOIN_WINDOW_SECONDS, QMS_REMOTE_JOIN_LIMIT } from '
 import { arriveAtClinic, clinicForRemoteCode, remoteJoin, remoteStatus } from './remoteService';
 import { clinicForJoinCode, publicTicketView, submitFeedback } from './publicService';
 import { createTicket, QmsError } from './ticketService';
+import { screenView } from './screenService';
 
 /**
  * Public ACISI QMS API (no login): /api/qms. The patient's live ticket page
@@ -119,4 +120,13 @@ qmsPublicRouter.post('/remote/:code', async (req, res) => {
   } catch (err) {
     fail(res, err);
   }
+});
+
+/* The waiting-room screen (a TV at the clinic polls this every few seconds). */
+qmsPublicRouter.get('/screen/:code', async (req, res) => {
+  const view = await screenView(req.params.code!);
+  if (!view)
+    return void res.status(404).json({ error: 'This screen link is not valid or the queue is off.' });
+  res.set('Cache-Control', 'no-store');
+  res.json(view);
 });

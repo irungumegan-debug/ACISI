@@ -32,6 +32,7 @@ import { logger } from '../utils/logger';
 import { sendCheckoutSms } from './checkoutSmsService';
 import { generatePrescriptionRef } from '../utils/idCodes';
 import { publishQueueChanged } from './realtimeEvents';
+import { callVisitTicket, syncVisitTicket } from '../qms/visitTicket';
 
 export type CheckoutDeliveryMethod = 'sms' | 'sms_and_email';
 
@@ -152,6 +153,8 @@ export async function getEncounterForDoctor(
   const currentStatus: EncounterStatus = encounter.status === 'WAITING' ? 'IN_CONSULTATION' : encounter.status;
   if (encounter.status === 'WAITING') {
     await prisma.encounter.update({ where: { id: encounter.id }, data: { status: 'IN_CONSULTATION' } });
+    // Opening a waiting patient calls them in: waiting-room screen, chime and SMS.
+    await callVisitTicket(encounter.id, viewingStaffId, 'DOCTOR');
   }
 
   const patient = await prisma.patient.findUniqueOrThrow({ where: { id: encounter.patientId } });
@@ -299,6 +302,8 @@ export async function submitConsultation(input: SubmitConsultationInput): Promis
 
   // Audit and the 24-hour SMS alert run after the save and never undo it.
   void notifyNotifiableCases({ clinicId: input.clinicId, staffId: input.staffId, encounterId: updated.id, alerts: notifiable });
+  // Queue ticket: on to the cashier (or the pharmacy).
+  await syncVisitTicket(updated.id);
 
   return Object.assign(updated, { notifiable });
 }
@@ -361,6 +366,8 @@ export async function checkoutEncounter(
   // Every other screen at the clinic (queue, pharmacy) refreshes now, like
   // every other visit change does.
   publishQueueChanged({ checkInId: encounter.checkInId, clinicId });
+  // Queue ticket: done (feedback SMS), or on to the pharmacy if the medicines aren't given yet.
+  await syncVisitTicket(encounter.id);
 
   // National Shared Health Record: only if the patient consented for this
   // visit; queued (with retries) and never blocks or undoes the checkout.

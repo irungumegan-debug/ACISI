@@ -14,6 +14,7 @@ import { publishWalkInCheckedIn } from './realtimeEvents';
 import { buildWalkInInviteSms } from './smsTemplates';
 import { recordLegalAcceptances, walkInNeedsPrivacyAck } from './legalService';
 import { PatientIdentityError, PatientIdentityInput, preparePatientIdentity } from './patientIdentity';
+import { syncVisitTicket } from '../qms/visitTicket';
 
 const PRIVACY_NOTICE_REQUIRED_MESSAGE =
   'Tell the patient how their data is used and where to read the Privacy Notice, then tick the box to confirm';
@@ -400,6 +401,8 @@ export async function checkInWalkIn(input: WalkInCheckInInput): Promise<WalkInCh
   });
 
   publishWalkInCheckedIn({ checkInId, clinicId: input.clinicId });
+  // Queue ticket (if the clinic's queue is on), texted with the walk-in invite's consent rules.
+  await syncVisitTicket(encounterId);
 
   const queuePosition = await prisma.encounter.count({
     where: {
