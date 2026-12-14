@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACISI QMS explained</title>
+<meta name="claude:search" content="A plain-language explainer of the ACISI QMS queue management system for clinics, with diagrams. It walks through how a patient gets a ticket, waits, is called from room to room, gives feedback, and how the clinic gets analysis. Navy and gold pages with flow diagrams, a mock waiting-room screen and role cards, like a product guide or sales walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fcfaf6,#0a0f24);--card:light-dark(#ffffff,#111a3a);--ink:light-dark(#0f1530,#f4f1ea);--muted:light-dark(#5b6478,#b8c2d9);
+--line:light-dark(#e7e1d4,rgba(173,186,222,.2));--gold:light-dark(#8a6414,#e6c068);--goldfill:#e6c068;--navy:#0a0f24;--navy2:#111a3a;
+--ok:light-dark(#047857,#34d399);--warn:light-dark(#b45309,#fbbf24);--bad:light-dark(#b91c1c,#f87171);--tint:light-dark(#fbf3df,#1b2752)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,'Segoe UI',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,'Segoe UI',system-ui,sans-serif;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px;line-height:1.25}
+p{margin:0 0 1em;max-width:68ch}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.hero{background:var(--navy);color:#f4f1ea}
+.hero p{color:#b8c2d9;font-size:18px}
+.hero .gold{color:var(--goldfill)}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:22px;font-size:15px}
+.nav a{color:var(--goldfill);text-decoration:none;border-bottom:1px solid rgba(230,192,104,.4)}
+.nav a:hover{border-color:var(--goldfill)}
+.alt{background:var(--tint)}
+.dark{background:var(--navy2);color:#f4f1ea}.dark p,.dark li{color:#c9d1e4}
+.lead{font-size:18px;color:var(--muted)}
+.dark .lead{color:#c9d1e4}
+figure{margin:26px 0 0}
+figcaption{font-size:14.5px;color:var(--muted);margin-top:10px;max-width:80ch}
+.dark figcaption{color:#b8c2d9}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+svg{display:block;width:100%;height:auto}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-top:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.dark .card{background:#0e1530;border-color:rgba(173,186,222,.18)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card h3{margin-bottom:.35em}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--goldfill);color:#0a0f24;margin-bottom:8px}
+.tag.new{background:transparent;border:1px solid var(--gold);color:var(--gold)}
+ul{padding-left:1.2em;margin:0 0 1em}li{margin:.25em 0}
+.two{display:grid;gap:28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Sora,sans-serif;font-size:14px}
+.say{border-left:4px solid var(--goldfill);padding:12px 16px;background:var(--card);border-radius:0 12px 12px 0;margin:18px 0 0;max-width:72ch}
+.dark .say{background:#0e1530}
+.say b{font-family:Sora,sans-serif}
+.tv{background:#05070f;border-radius:14px;padding:14px;border:10px solid #1b1f2b;max-width:560px}
+.tv .now{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111a3a;border-radius:10px;padding:16px 20px;color:#f4f1ea;font-family:Sora,sans-serif}
+.tv .num{font-size:clamp(40px,8vw,64px);color:#e6c068;font-weight:700}
+.tv .room{font-size:clamp(22px,4vw,34px)}
+.tv .rows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.tv .rows div{background:#0e1530;border-radius:8px;padding:8px 10px;color:#b8c2d9;font-size:14px}
+.tv .rows b{display:block;color:#f4f1ea;font-size:18px}
+.small{font-size:14px;color:var(--muted)}
+.dark .small{color:#b8c2d9}
+.foot{font-size:14px;color:#8e9ab8;background:var(--navy);padding:24px max(5vw,16px)}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.8em;font-weight:600;white-space:normal}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<h1>ACISI QMS: <span class="gold">one ticket follows the patient through the whole visit</span></h1>
+<p>A queue system that runs on the patient's own phone. They get a number, can see their place in the line, and are called by SMS (and on a waiting-room screen if the clinic has one) from room to room. At the end they rate each room, and the clinic gets plain-language analysis of what to fix first. No kiosk, no speakers and no special hardware.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 980 230" role="img" aria-label="Ticket 047 moves from Reception to Doctor, to Lab and back to Doctor, then Pharmacy and Cashier, and ends with feedback." style="min-width:680px;color:#f4f1ea">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e6c068"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="14" text-anchor="middle" fill="currentColor">
+<!-- rooms -->
+<g stroke="rgba(173,186,222,.45)" stroke-width="1.5" fill="#111a3a">
+<rect x="10" y="70" width="120" height="70" rx="12"/><rect x="175" y="70" width="120" height="70" rx="12"/><rect x="340" y="10" width="120" height="62" rx="12"/>
+<rect x="505" y="70" width="120" height="70" rx="12"/><rect x="670" y="70" width="120" height="70" rx="12"/><rect x="850" y="70" width="120" height="70" rx="12"/></g>
+<text x="70" y="102" font-weight="600">Reception</text><text x="70" y="122" fill="#b8c2d9" font-size="12.5">ticket 047</text>
+<text x="235" y="102" font-weight="600">Doctor</text><text x="235" y="122" fill="#b8c2d9" font-size="12.5">Room 2</text>
+<text x="400" y="38" font-weight="600">Lab</text><text x="400" y="57" fill="#b8c2d9" font-size="12.5">tests</text>
+<text x="565" y="102" font-weight="600">Pharmacy</text><text x="565" y="122" fill="#b8c2d9" font-size="12.5">medicines</text>
+<text x="730" y="102" font-weight="600">Cashier</text><text x="730" y="122" fill="#b8c2d9" font-size="12.5">pay</text>
+<text x="910" y="102" font-weight="600">Feedback</text><text x="910" y="122" fill="#b8c2d9" font-size="12.5">on the phone</text>
+<g stroke="#e6c068" stroke-width="2.5" fill="none" marker-end="url(#a1)">
+<path d="M130 105H171"/><path d="M262 70Q290 30 336 36"/><path d="M400 72Q380 100 299 110"/><path d="M295 125Q400 175 501 120"/><path d="M625 105H666"/><path d="M790 105H846"/></g>
+<g fill="#b8c2d9" font-size="12.5"><text x="150" y="96">called</text><text x="305" y="28">sent on</text><text x="345" y="100">results back</text><text x="400" y="170">prescription</text><text x="646" y="96">next</text><text x="818" y="96">done</text></g>
+<!-- ticket chip -->
+<g transform="translate(18,170)"><rect width="104" height="44" rx="8" fill="#e6c068"/><text x="52" y="29" fill="#0a0f24" font-family="Sora,sans-serif" font-weight="700" font-size="20">047</text></g>
+<text x="140" y="197" text-anchor="start" fill="#b8c2d9" font-size="13">The same number all day: on the phone, on the screen and in every room's line.</text>
+</g>
+</svg>
+</div>
+<figcaption>One visit, one ticket. Staff press "Done" or "Send to Lab", and the same number moves to the next line. The patient never queues from scratch again.</figcaption>
+</figure>
+<nav class="nav" aria-label="Sections">
+<a href="#ways">Two ways to use it</a><a href="#join">Getting a ticket</a><a href="#home">From home</a><a href="#call">Calling</a><a href="#screen">Screen</a><a href="#roles">Who does what</a><a href="#feedback">Feedback</a><a href="#analysis">Analysis</a><a href="#privacy">Privacy</a><a href="#pitch">How to explain it</a>
+</nav>
+</div>
+</header>
+
+<section class="band" id="ways">
+<div class="wrap">
+<h2>It works on its own or inside ACISI</h2>
+<p class="lead">The same queue fits two kinds of clinic. The difference is what moves the ticket.</p>
+<div class="two">
+<div class="card">
+<span class="tag">Queue only</span>
+<h3>For hospitals that keep their own records system</h3>
+<p>The clinic signs up for ACISI QMS alone. Staff log in to a console that shows only the queue: the board, their desk, alerts, reports and setup. Patient records stay in the hospital's own system.</p>
+<p>Staff move the ticket themselves: <b>Call next patient</b>, then <b>Done</b> (goes to the next room set in Queue setup) or <b>Send somewhere else</b> (any line, with "Come back to me" for a lab-and-return).</p>
+</div>
+<div class="card">
+<span class="tag">Inside ACISI</span>
+<h3>For clinics running the full ACISI system</h3>
+<p>Every visit gets one ticket automatically. Clinical work moves it, with nothing extra for staff to press:</p>
+<ul>
+<li>doctor presses <b>Call next</b> → called to the doctor's room</li>
+<li>lab tests requested → Lab line; results signed → back to the doctor</li>
+<li>consultation signed → Cashier line (and Pharmacy if a prescription was sent)</li>
+<li>checked out → feedback SMS</li>
+</ul>
+<p class="small">The queue never blocks or undoes clinical work. If a step has no matching line, the ticket simply stays where it is.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="join">
+<div class="wrap">
+<h2>Three ways in, one fair line</h2>
+<p class="lead">However the patient gets a ticket, they join the same line in the order they joined. Numbers restart at 001 every day.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 900 300" role="img" aria-label="Front desk, QR poster and check in from home all lead into one waiting line, which leads to being called." style="min-width:620px">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="14" fill="currentColor">
+<g fill="var(--card)" stroke="var(--line)" stroke-width="1.5">
+<rect x="10" y="20" width="250" height="68" rx="12"/><rect x="10" y="116" width="250" height="68" rx="12"/><rect x="10" y="212" width="250" height="68" rx="12"/></g>
+<text x="28" y="48" font-weight="600">Front desk</text><text x="28" y="70" fill="var(--muted)" font-size="13">New ticket; phone optional; Priority</text>
+<text x="28" y="144" font-weight="600">QR poster on the wall</text><text x="28" y="166" fill="var(--muted)" font-size="13">patient scans with own phone</text>
+<text x="28" y="240" font-weight="600">Check in from home</text><text x="28" y="262" fill="var(--muted)" font-size="13">link shared by the clinic; place held</text>
+<g stroke="currentColor" stroke-width="1.8" fill="none" marker-end="url(#a2)"><path d="M260 54C330 54 330 140 384 146"/><path d="M260 150H384"/><path d="M260 246C330 246 330 160 384 154"/><path d="M640 150H716"/></g>
+<rect x="390" y="100" width="250" height="100" rx="14" fill="#0a0f24"/>
+<text x="515" y="136" text-anchor="middle" fill="#f4f1ea" font-weight="600" font-family="Sora,sans-serif">Waiting line</text>
+<g transform="translate(410,152)" font-family="Sora,sans-serif" font-weight="700" font-size="14" text-anchor="middle">
+<rect width="46" height="28" rx="6" fill="#e6c068"/><text x="23" y="19" fill="#0a0f24">045</text>
+<rect x="54" width="46" height="28" rx="6" fill="#e6c068"/><text x="77" y="19" fill="#0a0f24">046</text>
+<rect x="108" width="46" height="28" rx="6" fill="none" stroke="#e6c068" stroke-dasharray="4 3"/><text x="131" y="19" fill="#e6c068">047</text>
+<rect x="162" width="46" height="28" rx="6" fill="#e6c068"/><text x="185" y="19" fill="#0a0f24">048</text></g>
+<text x="515" y="222" text-anchor="middle" fill="var(--muted)" font-size="12.5">dashed: on the way from home, place kept</text>
+<rect x="722" y="116" width="168" height="68" rx="12" fill="var(--goldfill)"/>
+<text x="806" y="146" text-anchor="middle" fill="#0a0f24" font-weight="600">Called</text><text x="806" y="166" text-anchor="middle" fill="#0a0f24" font-size="13">SMS + screen + chime</text>
+</g>
+</svg>
+</div>
+<figcaption>Every patient gets an SMS with their number and a live link (acisi.co.ke/q/…) showing how many people are ahead. When called, the page turns green and the phone vibrates. If they don't come, one reminder SMS goes after 5 minutes.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="home">
+<div class="wrap">
+<h2>Check in from home: wait at home, not in the waiting room</h2>
+<p class="lead">Off until the clinic admin switches it on and sets the hours and a daily limit. The patient enters a phone number and how long it takes them to get there. No location is asked.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 960 220" role="img" aria-label="Timeline: join from home, place held in line, leave now SMS when the wait equals travel time, arrive and scan the poster, then called in their place; if not arrived 10 minutes after their turn, the ticket ends." style="min-width:700px">
+<g font-family="Inter,sans-serif" font-size="13.5" fill="currentColor">
+<line x1="40" y1="80" x2="920" y2="80" stroke="currentColor" stroke-width="3"/>
+<g fill="var(--goldfill)" stroke="var(--bg)" stroke-width="3"><circle cx="60" cy="80" r="11"/><circle cx="250" cy="80" r="11"/><circle cx="470" cy="80" r="11"/><circle cx="690" cy="80" r="11"/><circle cx="890" cy="80" r="11"/></g>
+<g text-anchor="middle" font-weight="600" font-family="Sora,sans-serif" font-size="14.5"><text x="60" y="50">Join</text><text x="250" y="50">Place held</text><text x="470" y="50">"Leave now"</text><text x="690" y="50">Arrive</text><text x="890" y="50">Called</text></g>
+<g text-anchor="middle" fill="var(--muted)">
+<text x="60" y="112">number + live link</text><text x="60" y="130">come only by SMS</text>
+<text x="250" y="112">in the line as "On the way";</text><text x="250" y="130">never called while away</text>
+<text x="470" y="112">one SMS when the wait</text><text x="470" y="130">≈ their travel time</text>
+<text x="690" y="112">scan the poster at the door</text><text x="690" y="130">or desk taps "Arrived"</text>
+<text x="890" y="112">in their place,</text><text x="890" y="130">like everyone else</text></g>
+<path d="M690 160H890" stroke="var(--bad)" stroke-width="2" stroke-dasharray="6 4" fill="none"/>
+<text x="920" y="185" text-anchor="end" fill="var(--bad)">Turn comes before they arrive: "your turn now" SMS and 10 minutes' grace.</text>
+<text x="920" y="204" text-anchor="end" fill="var(--bad)">Still not here: the ticket ends; the front desk can bring them back.</text>
+</g>
+</svg>
+</div>
+<figcaption>The scan proves they are actually at the clinic, because only the poster on the clinic's wall leads there. Waits in reports start when they arrive, not when they joined. For now, SMS reaches Safaricom numbers only, so other numbers are asked to take a ticket at the clinic.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band alt" id="call">
+<div class="wrap">
+<div class="two">
+<div>
+<h2>Who gets called next</h2>
+<p class="lead">Staff press one button, <b>Call next patient</b>. The system picks the patient in this order:</p>
+<figure>
+<svg viewBox="0 0 440 250" role="img" aria-label="Calling order: first patients sent back to this staff member, then Priority, then first come first served. Patients on the way from home or marked not here are skipped.">
+<g font-family="Inter,sans-serif" font-size="14" fill="currentColor">
+<rect x="0" y="0" width="440" height="58" rx="12" fill="var(--goldfill)"/><text x="20" y="25" fill="#0a0f24" font-weight="600">1. "Come back to me"</text><text x="20" y="45" fill="#0a0f24" font-size="13">sent to the lab by this staff member, now back</text>
+<rect x="0" y="68" width="440" height="58" rx="12" fill="var(--card)" stroke="var(--goldfill)" stroke-width="2"/><text x="20" y="93" font-weight="600">2. Priority</text><text x="20" y="113" fill="var(--muted)" font-size="13">marked Priority by the front desk when the ticket is made</text>
+<rect x="0" y="136" width="440" height="58" rx="12" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/><text x="20" y="161" font-weight="600">3. Everyone else, first come first served</text><text x="20" y="181" fill="var(--muted)" font-size="13">in the order they joined the line</text>
+<text x="0" y="226" fill="var(--bad)" font-size="13.5">Skipped (keep their place): on the way from home, "Not here"</text>
+</g>
+</svg>
+<figcaption>Every staff action is on one screen: Call again, Not ready (back to their place), Not here (no-show; the desk can bring them back to the front), Done, Send somewhere else.</figcaption>
+</figure>
+</div>
+<div id="screen">
+<h2>The waiting-room screen</h2>
+<p class="lead">Optional. Open a link on any TV, tablet or laptop. Each call shows big, with a chime. Numbers and room names only, never patient names.</p>
+<div class="tv" role="img" aria-label="Example waiting-room screen showing ticket 047 called to Room 2, with how many wait in each line.">
+<div class="now"><span class="num">047</span><span class="room">→ Room 2</span></div>
+<div class="rows"><div><b>045</b>Lab</div><div><b>044</b>Pharmacy</div><div><b>043</b>Cashier</div></div>
+<div class="rows"><div><b>6</b>waiting: Doctor</div><div><b>2</b>waiting: Lab</div><div><b>1</b>waiting: Pharmacy</div></div>
+</div>
+<p class="small" style="margin-top:10px">Illustration with example numbers. Tap the screen once to switch the sound on (browsers require it). "New link" stops old screens.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="roles">
+<div class="wrap">
+<h2>Who does what</h2>
+<div class="grid">
+<div class="card"><h3>Patient</h3><ul><li>Gets a number by SMS (or scans the poster)</li><li>Watches their place on the live page</li><li>Goes when called; rates each room at the end</li><li>English or Kiswahili</li></ul></div>
+<div class="card"><h3>Front desk</h3><ul><li>Queue board: every line at a glance</li><li>New ticket, Priority, Arrived, Bring back</li><li>Move a whole line if a room closes</li></ul></div>
+<div class="card"><h3>Staff at a desk</h3><ul><li>My desk: pick their line and room name</li><li>Call next, Done, Send somewhere else</li><li>On break / Away (patients are told)</li><li>"What patients said this week" about their room</li></ul></div>
+<div class="card"><h3>Clinic admin</h3><ul><li>Queue setup: lines, room types, order, poster, screen, check in from home</li><li>Queue alerts during the day</li><li>Queue reports, feedback and the analysis</li></ul></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="feedback">
+<div class="wrap">
+<h2>Feedback asks about each room, not just "how was it?"</h2>
+<p class="lead">When the visit ends, the same link becomes a one-minute form, open for 7 days, once per ticket. It never shows the patient's name.</p>
+<div class="two">
+<div>
+<h3>For each room the patient was called to (up to 6)</h3>
+<ul><li>1 to 5 stars</li><li>"What went well?" and "What could be better?" as tick boxes that depend on the room type (below)</li></ul>
+<h3>Then for the whole visit</h3>
+<ul><li>1 to 5 stars</li><li>Did you get the help you came for? Yes / Partly / No</li><li>How likely are you to recommend this clinic? 0 to 10</li><li>Optional comment</li></ul>
+<div class="card" style="margin-top:14px"><span class="tag new">New: built, not yet live</span><h3>Add more feedback</h3><p>After sending, the patient can add something they remembered, once, within the 7 days. The admin sees it under the first answer as "Added later". It is encrypted like the comment, and warning words raise an alert.</p></div>
+</div>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Room type</th><th>Tick boxes</th></tr></thead>
+<tbody>
+<tr><td>Reception</td><td>Waiting time, How I was received, Knowing where to go, Respect and courtesy, Cleanliness</td></tr>
+<tr><td>Triage / nurse</td><td>Waiting time, Handled gently, Respect and courtesy, Privacy, Clear explanation</td></tr>
+<tr><td>Doctor</td><td>Waiting time, Listened to me, Clear explanation, Time given to me, Respect and courtesy, Privacy</td></tr>
+<tr><td>Lab</td><td>Waiting time, Clear explanation, Handled gently, Time for results, Cleanliness</td></tr>
+<tr><td>Pharmacy</td><td>Waiting time, Medicine available, How to take my medicine, Respect and courtesy</td></tr>
+<tr><td>Cashier</td><td>Waiting time, Clear bill, Ways to pay, Respect and courtesy</td></tr>
+<tr><td>Other</td><td>Waiting time, Respect and courtesy, Clear explanation, Cleanliness</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band dark" id="analysis">
+<div class="wrap">
+<h2>From feedback to "fix this first"</h2>
+<p class="lead">The analysis uses fixed, checkable rules, not AI. It joins what patients said with what the queue measured (waits, time with staff, hour of day).</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 960 330" role="img" aria-label="Queue times and patient feedback go into fixed rules, which produce same-day alerts, the report, the summary by SMS and email, and each room's own card." style="min-width:700px;color:#f4f1ea">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e6c068"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="14" fill="currentColor">
+<g fill="#0e1530" stroke="rgba(173,186,222,.3)" stroke-width="1.5"><rect x="10" y="70" width="220" height="74" rx="12"/><rect x="10" y="176" width="220" height="74" rx="12"/></g>
+<text x="28" y="100" font-weight="600">Queue times</text><text x="28" y="122" fill="#b8c2d9" font-size="13">waits, time with staff, no-shows</text>
+<text x="28" y="206" font-weight="600">Patient feedback</text><text x="28" y="228" fill="#b8c2d9" font-size="13">stars, ticks, help, recommend</text>
+<rect x="320" y="100" width="210" height="120" rx="16" fill="#e6c068"/>
+<text x="425" y="148" text-anchor="middle" fill="#0a0f24" font-family="Sora,sans-serif" font-weight="700" font-size="17">Fixed rules</text>
+<text x="425" y="172" text-anchor="middle" fill="#0a0f24" font-size="13">no AI; minimum numbers</text><text x="425" y="190" text-anchor="middle" fill="#0a0f24" font-size="13">before anything is said</text>
+<g stroke="#e6c068" stroke-width="2" fill="none" marker-end="url(#a3)"><path d="M230 107C275 107 280 140 316 145"/><path d="M230 213C275 213 280 180 316 175"/>
+<path d="M530 140C580 140 580 40 624 40"/><path d="M530 150C580 150 580 120 624 120"/><path d="M530 170C580 170 580 200 624 200"/><path d="M530 180C580 180 580 280 624 280"/></g>
+<g fill="#0e1530" stroke="rgba(173,186,222,.3)" stroke-width="1.5"><rect x="630" y="10" width="320" height="60" rx="12"/><rect x="630" y="90" width="320" height="60" rx="12"/><rect x="630" y="170" width="320" height="60" rx="12" stroke="#e6c068"/><rect x="630" y="250" width="320" height="60" rx="12"/></g>
+<text x="648" y="36" font-weight="600">Same-day alerts</text><text x="648" y="56" fill="#b8c2d9" font-size="13">stuck line, long wait, 1-2 stars, warning words</text>
+<text x="648" y="116" font-weight="600">Queue report, any dates</text><text x="648" y="136" fill="#b8c2d9" font-size="13">work on first, keep doing, each room</text>
+<text x="648" y="196" font-weight="600">Analysis by SMS and email</text><text x="648" y="216" fill="#b8c2d9" font-size="13">on a schedule, or "Send me this analysis"</text>
+<text x="648" y="276" font-weight="600">My desk: "your room this week"</text><text x="648" y="296" fill="#b8c2d9" font-size="13">for staff; the room, never one person</text>
+</g>
+</svg>
+</div>
+<figcaption>A topic is only named once at least 5 patients mention it and it is at least 15% of that room's answers. Other statements need 10 answers per group. So one angry patient can't create a "finding".</figcaption>
+</figure>
+<div class="grid">
+<div class="card"><h3>Same-day alerts</h3><ul><li>Nobody called from a line for 20 minutes</li><li>A wait over 90 minutes</li><li>A no-show after 60+ minutes of waiting</li><li>A rating of 1 or 2; 3 low ratings for one room in an hour</li><li>Warning words in a comment (English and Kiswahili)</li></ul></div>
+<div class="card"><h3>The report</h3><ul><li>Patients, visit rating, "Would recommend" score, % who got the help they came for, feedback rate, each compared with the period before</li><li><b>Work on first</b>: the top 5 complaints, ranked by how often and how much they lower the rating, each with advice</li><li><b>Keep doing</b>: the top 5 things praised</li><li>The room that makes or breaks the visit</li><li>Each room: waits, time with staff, rating trend, ratings by wait length</li></ul></div>
+<div class="card"><span class="tag new">New: built, not yet live</span><h3>Analysis when the admin wants it</h3><ul><li><b>Send me this analysis</b>: the dates on screen, to the admin who asks, up to 5 times a day</li><li><b>Analysis by SMS</b>: off, every morning, every Monday (the default) or the 1st of each month</li><li>Short summary by SMS; full analysis by email for admins with a work email</li><li>Patients' comments are never sent; they stay in the console</li></ul></div>
+</div>
+<p class="say"><b>Example SMS</b> (illustrative numbers): "ACISI QMS, Your Clinic. Week of 7 Dec-13 Dec: 182 patients, 64 gave feedback (38%). Visit rating 4.3 (last week 4.1, up). Best: Pharmacy 4.6. Lowest: Lab 3.7. Work on: Lab, time for results (14 patients). Longest wait: Doctor, 38 min."</p>
+</div>
+</section>
+
+<section class="band" id="privacy">
+<div class="wrap">
+<h2>Privacy is built in, not added later</h2>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 900 170" role="img" aria-label="What happens to data over time: the phone number is encrypted and deleted the next day; the link to the clinical visit is cleared when the ticket closes; feedback is kept without a name." style="min-width:640px">
+<g font-family="Inter,sans-serif" font-size="13.5" fill="currentColor">
+<text x="10" y="22" font-weight="600" font-family="Sora,sans-serif" font-size="14.5">During the visit</text><text x="460" y="22" font-weight="600" font-family="Sora,sans-serif" font-size="14.5">Next day</text>
+<rect x="10" y="40" width="430" height="34" rx="8" fill="var(--goldfill)"/><text x="24" y="62" fill="#0a0f24">Phone number on the ticket (encrypted), for calls and SMS</text>
+<rect x="450" y="40" width="440" height="34" rx="8" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/><text x="464" y="62" fill="var(--muted)">deleted automatically</text>
+<rect x="10" y="84" width="300" height="34" rx="8" fill="var(--goldfill)"/><text x="24" y="106" fill="#0a0f24">Link to the clinical visit (ACISI clinics)</text>
+<rect x="320" y="84" width="570" height="34" rx="8" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/><text x="334" y="106" fill="var(--muted)">cleared when the ticket closes, so feedback can't be traced back</text>
+<rect x="10" y="128" width="880" height="34" rx="8" fill="var(--tint)" stroke="var(--line)"/><text x="24" y="150">Feedback: ratings, ticks and comment (encrypted), linked to the ticket number and rooms, never to a person</text>
+</g>
+</svg>
+</div>
+</figure>
+<div class="grid">
+<div class="card"><h3>No names in public</h3><p>The screen and SMS use ticket numbers and room names only.</p></div>
+<div class="card"><h3>About rooms, not people</h3><p>Ratings belong to a room ("Lab"), never to one staff member. Staff see their room's results without comments. Comments stay with the admin because they can name people.</p></div>
+<div class="card"><h3>Queue-only means queue-only</h3><p>Queue-only clinics' staff can't reach any clinical part of ACISI; the server refuses it.</p></div>
+<div class="card"><h3>No location</h3><p>Check in from home asks only for travel time, never where the patient is.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="pitch">
+<div class="wrap">
+<h2>How to explain it in two minutes</h2>
+<div class="grid">
+<div class="card"><h3>1. The problem</h3><p>Patients wait without knowing how long, crowd the waiting room, queue again at every room, and the clinic only hears complaints when they leave for good.</p></div>
+<div class="card"><h3>2. What ACISI QMS does</h3><p>One number on the patient's own phone follows them through the visit. They see their place, get called by SMS (and on a screen), and can even wait at home.</p></div>
+<div class="card"><h3>3. What the clinic gets</h3><p>Same-day alerts when something goes wrong, and a plain list of what to fix first in each room, backed by both feedback and measured waits.</p></div>
+<div class="card"><h3>4. What it needs</h3><p>Nothing to install: staff use a browser, patients use any phone with SMS. A TV for the screen is optional. Works alone or with the full ACISI system.</p></div>
+</div>
+<p class="say"><b>One line:</b> "Your patients wait on their phone, not in your corridor, and every week you're told which room to fix first."</p>
+</div>
+</section>
+
+<footer class="foot">ACISI QMS explainer, December 2026. Based on the current ACISI QMS design (docs/QMS.md). Features marked "New: built, not yet live" are finished in code and waiting to be deployed. Numbers in the screen and SMS examples are illustrations, not results from a clinic.</footer>
+</body>
+</html>
