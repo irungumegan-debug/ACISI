@@ -491,7 +491,7 @@ qmsStaffRouter.post('/reports/send', requireAdmin, async (req, res) => {
   if (count === 1) await redis.expire(key, 2 * 86400);
   if (count > QMS_ANALYSIS_REQUESTS_PER_DAY) return void res.status(429).json({ error: `You can ask for the analysis ${QMS_ANALYSIS_REQUESTS_PER_DAY} times a day. Try again tomorrow, or print it from this page.` });
   const done = await sendAnalysisTo(clinicId, staffId, dates.from, dates.to);
-  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_ANALYSIS_REQUESTED', entityType: 'Clinic', entityId: clinicId, metadata: { ...dates, sms: done.sms, email: done.email } });
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_ANALYSIS_REQUESTED', entityType: 'Clinic', entityId: clinicId, metadata: { ...dates, smsSent: done.sms, emailsSent: done.email } });
   if (!done.sms && !done.email) return void res.status(502).json({ error: 'The analysis could not be sent just now. Please try again in a few minutes.' });
   res.json(done);
 });

@@ -38,6 +38,19 @@ export function warningWordsIn(comment: string | null | undefined): string[] {
   return QMS_WARNING_WORDS.filter((w) => text.includes(` ${w} `));
 }
 
+/** What a patient added after sending feedback: warning words raise the same alert as in the first comment. */
+export async function alertsForAddedFeedback(input: { clinicId: string; ticketId: string; text: string }): Promise<void> {
+  const words = warningWordsIn(input.text);
+  if (!words.length) return;
+  const ticket = await prisma.qmsTicket.findUnique({ where: { id: input.ticketId }, select: { number: true } });
+  await createAlert({
+    clinicId: input.clinicId,
+    kind: 'WARNING_WORDS',
+    ticketId: input.ticketId,
+    message: `Ticket ${ticket ? ticketLabel(ticket.number) : ''}: what the patient added mentions "${words.join('", "')}". Read it under Feedback.`,
+  });
+}
+
 /** Alerts raised by one feedback answer: a room (or the whole visit) rated 1-2, warning words, several low ratings for one room within an hour. */
 export async function alertsForFeedback(feedback: {
   clinicId: string;

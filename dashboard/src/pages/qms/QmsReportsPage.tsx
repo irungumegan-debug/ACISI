@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, CheckCircle2, HeartHandshake, Lightbulb, MessageSquareText, Star } from 'lucide-react';
-import { qmsApi, QmsFeedbackItem, QmsReport, QmsServicePoint, QmsWeeklySummary } from '../../lib/api';
+import { BarChart3, BellRing, CheckCircle2, HeartHandshake, Lightbulb, MessageSquareText, Send, Star } from 'lucide-react';
+import { qmsApi, QmsAnalysisSettings, QmsFeedbackItem, QmsReport, QmsServicePoint, QmsSummaryEvery, QmsWeeklySummary } from '../../lib/api';
 import { btn, Card, field, PageHeader, SkeletonList, StatCard } from '../../components/ui';
 import { addDays, errorText, kenyaToday, minutesText, Notice } from './qmsShared';
 import { AspectScorecard, BandTable, Findings, RatingBars, StrengthsAndFixes, Trend } from './qmsInsight';
@@ -33,6 +33,7 @@ export function QmsReportsPage() {
           </button>
         ))}
       </div>
+      {tab !== 'feedback' && <AnalysisSchedule />}
       {tab === 'week' && <WeeklyTab />}
       {tab === 'report' && <ReportTab />}
       {tab === 'feedback' && <FeedbackTab />}
@@ -67,6 +68,7 @@ function WeeklyTab() {
           Later week →
         </button>
         {week === thisMonday && <span className="text-sm text-ink-500">This week so far.</span>}
+        <SendAnalysis from={week} to={addDays(week, 6) > kenyaToday() ? kenyaToday() : addDays(week, 6)} />
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {!data ? (
@@ -75,7 +77,6 @@ function WeeklyTab() {
         <>
           <Card title="Summary" icon={MessageSquareText}>
             <p className="text-[15px] leading-relaxed text-ink-700">{data.text}</p>
-            <p className="mt-3 text-xs text-ink-500">Clinic admins also get this by SMS every Monday morning.</p>
           </Card>
           <ReportView report={data.report} previousAvgRating={data.previousAvgRating} />
         </>
@@ -123,9 +124,106 @@ function ReportTab() {
             Print
           </button>
         )}
+        {data && <SendAnalysis from={data.from} to={data.to} />}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {data ? <ReportView report={data} /> : !error && <SkeletonList rows={3} />}
+    </div>
+  );
+}
+
+/** "Send me this analysis": the dates on screen, by SMS (and email) to the admin who asks. */
+function SendAnalysis({ from, to }: { from: string; to: string }) {
+  const [state, setState] = useState<{ sending: boolean; message: string | null; error: string | null }>({ sending: false, message: null, error: null });
+  useEffect(() => setState({ sending: false, message: null, error: null }), [from, to]);
+
+  async function send(): Promise<void> {
+    setState({ sending: true, message: null, error: null });
+    try {
+      const r = await qmsApi.sendAnalysis(from, to);
+      const where = [r.sms ? 'by SMS to your phone' : null, r.email ? 'the full analysis to your email' : null].filter(Boolean).join(', and ');
+      setState({ sending: false, error: null, message: `Sent ${where}.${!r.hasEmail ? ' (No email copy: there is no work email on your account, or email is not set up.)' : ''}` });
+    } catch (err) {
+      setState({ sending: false, message: null, error: errorText(err) });
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <button type="button" className={btn.secondary} onClick={() => void send()} disabled={state.sending}>
+        <Send className="h-4 w-4" aria-hidden />
+        {state.sending ? 'Sending…' : 'Send me this analysis'}
+      </button>
+      {state.message && (
+        <span className="text-sm text-emerald-800" role="status">
+          {state.message}
+        </span>
+      )}
+      {state.error && (
+        <span className="text-sm text-red-700" role="alert">
+          {state.error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** How often admins get the analysis automatically. */
+function AnalysisSchedule() {
+  const [settings, setSettings] = useState<QmsAnalysisSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    qmsApi.analysisSettings().then(setSettings).catch((err) => setError(errorText(err)));
+  }, []);
+
+  async function change(every: QmsSummaryEvery): Promise<void> {
+    setSaving(true);
+    setSaved(false);
+    setError(null);
+    try {
+      setSettings(await qmsApi.saveAnalysisSettings(every));
+      setSaved(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!settings) return error ? <div className="mb-5"><Notice tone="error">{error}</Notice></div> : null;
+  return (
+    <div className="mb-5 print:hidden">
+      <Card title="Analysis by SMS" icon={BellRing}>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor="qms-every" className={field.label}>
+              Send the analysis to clinic admins
+            </label>
+            <select id="qms-every" className={field.input} value={settings.every} disabled={saving} onChange={(e) => void change(e.target.value as QmsSummaryEvery)}>
+              {settings.options.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {saved && (
+            <span className="pb-3 text-sm text-emerald-800" role="status">
+              Saved.
+            </span>
+          )}
+        </div>
+        <p className="mt-3 text-sm text-ink-500">
+          {settings.every === 'OFF'
+            ? 'Nothing is sent automatically. Use "Send me this analysis" whenever you want it.'
+            : `Goes from 7:00 am to the clinic's ${settings.admins} admin${settings.admins === 1 ? '' : 's'} by SMS${settings.adminsWithEmail ? `, with the full analysis by email to ${settings.adminsWithEmail} who have a work email` : ''}. Skipped when the queue had no patients.`}{' '}
+          Patients' comments are never sent; read them under Feedback.
+        </p>
+        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      </Card>
     </div>
   );
 }
@@ -391,6 +489,14 @@ function FeedbackTab() {
                 )}
                 {f.tags.length > 0 && <p className="mt-1 text-sm text-ink-700">Could be better: {f.tags.join(', ')}</p>}
                 {f.comment && <p className="mt-1 rounded-lg bg-cream-100 px-3 py-2 text-sm text-ink-700">“{f.comment}”</p>}
+                {f.moreComment && (
+                  <div className="mt-1 rounded-lg border border-cream-200 bg-white px-3 py-2 text-sm text-ink-700">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                      Added later{f.moreAddedAt ? `, ${new Date(f.moreAddedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' })}` : ''}
+                    </p>
+                    <p className="mt-0.5">“{f.moreComment}”</p>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
