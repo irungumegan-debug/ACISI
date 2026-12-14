@@ -31,6 +31,10 @@ shows calls with a chime. No speakers or kiosk needed. Setup and deploy:
    the help you came for?" (Yes / Partly / No), "How likely are you to
    recommend this clinic?" (0-10) and an optional comment. English and
    Kiswahili.
+   After sending, **Add more feedback** on the same page: once, while
+   feedback is open (7 days), up to 1000 characters, encrypted; warning
+   words raise the same alert. The admin sees it under Feedback as "Added
+   later".
 
 ## ACISI clinics: one ticket for the whole visit
 
@@ -183,6 +187,14 @@ topic keeps the complaint.
   admins on Monday morning and on screen: visit rating, Would recommend,
   best and lowest room, the first thing to work on, the top praise, the
   longest wait.
+- **Analysis by SMS** (Queue reports, `src/qms/analysisService.ts`): the
+  admin chooses how often all clinic admins get it: off, every morning
+  (yesterday), every Monday (last week, the default) or the 1st of the
+  month (last month), from 07:00, skipped when the queue had no patients.
+  **Send me this analysis** sends the dates on screen to the admin who
+  asks (5 a day). The summary goes by SMS; the full analysis (work on
+  first with advice, keep doing, findings, each room) by email to admins
+  with a work email, when email is set up. Never patients' comments.
 
 ## Data
 
