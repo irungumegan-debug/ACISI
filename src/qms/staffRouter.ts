@@ -27,6 +27,8 @@ import {
   setDesk,
 } from './ticketService';
 import { addDays, buildReport, mondayOf, weeklySummary } from './reportService';
+import { analysisEmailAvailable, QMS_ANALYSIS_REQUESTS_PER_DAY, QMS_SUMMARY_EVERY, QMS_SUMMARY_EVERY_LABEL, sendAnalysisTo, summaryEvery } from './analysisService';
+import { redis } from '../config/redis';
 import { newJoinCode } from './joinCode';
 import { newScreenCode } from './screenService';
 import { HHMM, kenyaClock, newRemoteCode } from './remoteService';
@@ -465,11 +467,63 @@ function dayParam(v: unknown, fallback: string): string {
 }
 
 qmsStaffRouter.get('/reports', requireAdmin, async (req, res) => {
+  const dates = reportDates(req.query);
+  if (!dates) return void res.status(400).json({ error: 'Choose up to 3 months, start before end.' });
+  res.json(await buildReport(session(req).clinicId, dates.from, dates.to));
+});
+
+/** Report dates from a request: up to 3 months, start before end. */
+function reportDates(q: Record<string, unknown>): { from: string; to: string } | null {
   const today = kenyaToday();
-  const to = dayParam(req.query.to, today);
-  const from = dayParam(req.query.from, addDays(to, -6));
-  if (from > to || Date.parse(to) - Date.parse(from) > 92 * 86400000) return void res.status(400).json({ error: 'Choose up to 3 months, start before end.' });
-  res.json(await buildReport(session(req).clinicId, from, to));
+  const to = dayParam(q.to, today);
+  const from = dayParam(q.from, addDays(to, -6));
+  if (from > to || Date.parse(to) - Date.parse(from) > 92 * 86400000) return null;
+  return { from, to };
+}
+
+/** "Send me this analysis": the dates on screen, by SMS (and email) to the admin who asked. */
+qmsStaffRouter.post('/reports/send', requireAdmin, async (req, res) => {
+  const dates = reportDates(req.body ?? {});
+  if (!dates) return void res.status(400).json({ error: 'Choose up to 3 months, start before end.' });
+  const { clinicId, staffId } = session(req);
+  const key = `qms:analysis:${staffId}:${kenyaToday()}`;
+  const count = await redis.incr(key);
+  if (count === 1) await redis.expire(key, 2 * 86400);
+  if (count > QMS_ANALYSIS_REQUESTS_PER_DAY) return void res.status(429).json({ error: `You can ask for the analysis ${QMS_ANALYSIS_REQUESTS_PER_DAY} times a day. Try again tomorrow, or print it from this page.` });
+  const done = await sendAnalysisTo(clinicId, staffId, dates.from, dates.to);
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_ANALYSIS_REQUESTED', entityType: 'Clinic', entityId: clinicId, metadata: { ...dates, sms: done.sms, email: done.email } });
+  if (!done.sms && !done.email) return void res.status(502).json({ error: 'The analysis could not be sent just now. Please try again in a few minutes.' });
+  res.json(done);
+});
+
+/** How often admins get the analysis by SMS (and email): off, daily, weekly or monthly. */
+async function analysisSettings(clinicId: string) {
+  const [clinic, admins] = await Promise.all([
+    prisma.clinic.findUnique({ where: { id: clinicId }, select: { qmsSummaryEvery: true } }),
+    prisma.staff.findMany({ where: { clinicId, role: 'ADMIN', isActive: true }, select: { email: true } }),
+  ]);
+  return {
+    every: summaryEvery(clinic?.qmsSummaryEvery),
+    options: QMS_SUMMARY_EVERY.map((key) => ({ key, label: QMS_SUMMARY_EVERY_LABEL[key] })),
+    admins: admins.length,
+    adminsWithEmail: analysisEmailAvailable() ? admins.filter((a) => a.email).length : 0,
+    emailAvailable: analysisEmailAvailable(),
+  };
+}
+
+qmsStaffRouter.get('/analysis-settings', requireAdmin, async (req, res) => {
+  res.json(await analysisSettings(session(req).clinicId));
+});
+
+const analysisSettingsSchema = z.object({ every: z.enum(QMS_SUMMARY_EVERY) });
+
+qmsStaffRouter.put('/analysis-settings', requireAdmin, async (req, res) => {
+  const parsed = analysisSettingsSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: 'Choose how often the analysis should come.' });
+  const { clinicId, staffId } = session(req);
+  await prisma.clinic.update({ where: { id: clinicId }, data: { qmsSummaryEvery: parsed.data.every } });
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action: 'QMS_ANALYSIS_SCHEDULE_CHANGED', entityType: 'Clinic', entityId: clinicId, metadata: { every: parsed.data.every } });
+  res.json(await analysisSettings(clinicId));
 });
 
 qmsStaffRouter.get('/weekly-summary', requireAdmin, async (req, res) => {
@@ -504,6 +558,8 @@ qmsStaffRouter.get('/feedback', requireAdmin, async (req, res) => {
         .sort((a, b) => a.servicePoint.sortOrder - b.servicePoint.sortOrder)
         .map((r) => ({ name: r.servicePoint.name, rating: r.rating, praise: names(r.praise), issues: names(r.issues) })),
       comment: f.qmsComment,
+      moreComment: f.qmsMoreComment,
+      moreAddedAt: f.moreAddedAt,
       servicePoints: [...new Set(f.ticket.steps.map((s) => s.servicePoint.name))],
       createdAt: f.createdAt,
     })),
