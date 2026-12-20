@@ -173,7 +173,7 @@ async function screenLink(clinicId: string) {
     await prisma.clinic.update({ where: { id: clinicId }, data: { qmsScreenCode: code } });
   }
   return {
-    url: `https://${QMS_LINK_HOST}/screen/${code}`,
+    url: `https://${QMS_LINK_HOST}/tv/${code}`,
     voice: screenVoice(clinic?.qmsScreenVoice),
     voiceOptions: QMS_SCREEN_VOICE.map((key) => ({ key, label: QMS_SCREEN_VOICE_LABEL[key] })),
   };

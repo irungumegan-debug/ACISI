@@ -43,6 +43,7 @@ export function App() {
           <Route path="/join/:joinCode" element={<QueueJoinPage />} />
           <Route path="/r/:code" element={<QueueRemotePage />} />
           <Route path="/screen/:code" element={<QueueScreenPage />} />
+          <Route path="/tv/:code" element={<QueueScreenPage />} />
 
           <Route element={<PatientLayout />}>
             <Route path="/patient" element={<PatientHomePage />} />

@@ -386,8 +386,8 @@ function ScreenCard() {
               ))}
             </select>
             <p className="mt-1 text-sm text-ink-500">
-              After the chime, the screen says the call out loud: &quot;Ticket number 47, please go to Room 2&quot; or
-              &quot;Tiketi namba arobaini na saba, tafadhali nenda Room 2&quot;. Number and room only, never a name.
+              After the chime, the screen says the call out loud: &quot;Ticket number 47, please go to Triage 1&quot;.
+              It says the desk name each staff member sets on their queue desk (for example &quot;Triage 1&quot;). Number and room only, never a name.
               It uses the device&apos;s own voice: connect speakers for a big waiting room. Open screens switch within
               a few seconds; tap the screen once after opening it so the sound can play.
               {voiceSaved && <span className="ml-1 font-semibold text-emerald-700">Saved.</span>}

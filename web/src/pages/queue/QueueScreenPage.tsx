@@ -2,14 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 /**
- * acisi.co.ke/screen/<code>: the clinic's waiting-room screen (a TV,
- * tablet or laptop). Shows each ticket as it is called, big ("047 ->
- * Room 2"), with a chime, and how many are waiting in each line. Ticket
- * numbers and rooms only, never names. Refreshes every few seconds.
- * Browsers only play sound after a tap, so the screen asks for one tap.
+ * acisi.co.ke/tv/<code> (or /screen/<code>): the clinic's waiting-room screen (a TV,
+ * tablet or laptop). Shows the ticket being called, big ("047 -> Triage
+ * 1"), the calls before it, and how many are waiting in each line, with a
+ * chime. Ticket numbers and rooms only, never names. Refreshes every few
+ * seconds. Browsers only play sound after a tap, so the screen asks for one.
  * Spoken calls (Queue setup -> Spoken calls): after the chime the device's
- * own voice says "Ticket number 47, please go to Room 2" in English and/or
- * Kiswahili. If the device has no Kiswahili voice, it says it in English.
+ * own voice says "Ticket number 47, please go to Triage 1".
  */
 
 interface Call {
@@ -18,9 +17,9 @@ interface Call {
   to: string;
   calledAt: string;
   current: boolean;
-  say: { en: string; sw: string };
+  say: string;
 }
-type Voice = 'OFF' | 'EN' | 'SW' | 'EN_SW';
+type Voice = 'OFF' | 'EN';
 interface ScreenView {
   clinicName: string;
   voice: Voice;
@@ -32,6 +31,10 @@ interface ScreenView {
 const POLL_MS = 4000;
 /** The newest call stays highlighted this long. */
 const FRESH_MS = 30_000;
+/** Rows in "Called earlier" (more would not fit a TV at a readable size). */
+const EARLIER_ROWS = 6;
+/** At most this many calls are spoken at once (if several were called together). */
+const MAX_SPOKEN = 3;
 
 /** Two soft notes, like a doorbell. Made in the browser: nothing to download. */
 function chime(ctx: AudioContext): void {
@@ -53,48 +56,27 @@ function chime(ctx: AudioContext): void {
   });
 }
 
-/** At most this many calls are spoken at once (if several were called together). */
-const MAX_SPOKEN = 3;
-
 const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-function pickVoice(lang: 'en' | 'sw'): SpeechSynthesisVoice | null {
+function englishVoice(): SpeechSynthesisVoice | null {
   if (!canSpeak) return null;
   const voices = window.speechSynthesis.getVoices();
-  const prefs = lang === 'en' ? ['en-KE', 'en-GB', 'en-US', 'en'] : ['sw-KE', 'sw-TZ', 'sw'];
-  for (const pref of prefs) {
+  for (const pref of ['en-KE', 'en-GB', 'en-US', 'en']) {
     const v = voices.find((x) => x.lang.replace('_', '-').toLowerCase().startsWith(pref.toLowerCase()));
     if (v) return v;
   }
   return null;
 }
 
-/** True when the device can say Kiswahili (otherwise Kiswahili calls are said in English). */
-function hasSwahili(): boolean {
-  return pickVoice('sw') !== null;
-}
-
 /** Queue one sentence. The browser speaks queued sentences one after another. */
-function say(text: string, lang: 'en' | 'sw'): void {
-  if (!canSpeak) return;
+function say(text: string): void {
+  if (!canSpeak || !text) return;
   const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice(lang);
+  const v = englishVoice();
   if (v) u.voice = v;
-  u.lang = v?.lang ?? (lang === 'en' ? 'en-GB' : 'sw-KE');
+  u.lang = v?.lang ?? 'en-GB';
   u.rate = 0.9;
   window.speechSynthesis.speak(u);
-}
-
-/** Say texts in the languages the clinic chose. */
-function speakIn(voice: Voice, texts: { en: string; sw: string }): void {
-  if (voice === 'OFF') return;
-  const sw = hasSwahili();
-  if (voice === 'EN' || ((voice === 'SW' || voice === 'EN_SW') && !sw)) {
-    say(texts.en, 'en');
-    return;
-  }
-  if (voice === 'EN_SW') say(texts.en, 'en');
-  say(texts.sw, 'sw');
 }
 
 function clock(iso: string): string {
@@ -102,6 +84,15 @@ function clock(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
+    timeZone: 'Africa/Nairobi',
+  });
+}
+
+function dateLine(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
     timeZone: 'Africa/Nairobi',
   });
 }
@@ -117,16 +108,6 @@ export function QueueScreenPage() {
   const seen = useRef<Set<string> | null>(null);
   const voiceRef = useRef<Voice>('OFF');
   const soundRef = useRef(false);
-  const [swReady, setSwReady] = useState(true);
-
-  // Voices load in the background on some browsers: check again when they arrive.
-  useEffect(() => {
-    if (!canSpeak) return;
-    const check = () => setSwReady(hasSwahili());
-    check();
-    window.speechSynthesis.addEventListener('voiceschanged', check);
-    return () => window.speechSynthesis.removeEventListener('voiceschanged', check);
-  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -147,13 +128,13 @@ export function QueueScreenPage() {
           setFlash(fresh[0]!.id);
           if (audio.current) chime(audio.current);
           // After the chime, say the calls out loud (oldest first) if the clinic switched it on.
-          if (soundRef.current && data.voice !== 'OFF') {
+          if (soundRef.current && data.voice === 'EN') {
             const toSay = fresh.slice(0, MAX_SPOKEN).reverse();
-            window.setTimeout(() => toSay.forEach((c) => speakIn(data.voice, c.say)), 1300);
+            window.setTimeout(() => toSay.forEach((c) => say(c.say)), 1300);
           }
         }
       }
-      voiceRef.current = data.voice ?? 'OFF';
+      voiceRef.current = data.voice === 'EN' ? 'EN' : 'OFF';
       seen.current = new Set([...(seen.current ?? []), ...ids]);
       setView(data);
     } catch {
@@ -186,12 +167,7 @@ export function QueueScreenPage() {
     soundRef.current = true;
     setSoundOn(true);
     // A short test, so the clinic hears the voice is working (and browsers allow speech after this tap).
-    if (voiceRef.current !== 'OFF') {
-      window.setTimeout(
-        () => speakIn(voiceRef.current, { en: 'Sound is on.', sw: 'Sauti imewashwa.' }),
-        1300,
-      );
-    }
+    if (voiceRef.current === 'EN') window.setTimeout(() => say('Sound is on.'), 1300);
     // Full screen where the device allows it; fine if it doesn't.
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   }
@@ -208,13 +184,16 @@ export function QueueScreenPage() {
   const now = view ? new Date(view.now).getTime() : Date.now();
   const latest = view?.calls[0];
   const latestFresh = latest && now - new Date(latest.calledAt).getTime() < FRESH_MS;
-  const earlier = view?.calls.slice(latest ? 1 : 0) ?? [];
+  const earlier = (view?.calls.slice(latest ? 1 : 0) ?? []).slice(0, EARLIER_ROWS);
 
   return (
     <div className="qscreen" onClick={soundOn ? undefined : turnSoundOn}>
       <header className="qscreen-top">
         <span className="qscreen-clinic">{view?.clinicName ?? ''}</span>
-        <span className="qscreen-time">{view ? clock(view.now) : ''}</span>
+        <span className="qscreen-when">
+          <span className="qscreen-date">{view ? dateLine(view.now) : ''}</span>
+          <span className="qscreen-time">{view ? clock(view.now) : ''}</span>
+        </span>
       </header>
 
       <main className="qscreen-main">
@@ -222,25 +201,27 @@ export function QueueScreenPage() {
           className={`qscreen-now${latest && flash === latest.id ? ' qscreen-flash' : ''}${latestFresh ? '' : ' qscreen-quiet'}`}
           aria-live="assertive"
         >
-          <p className="qscreen-label">
-            Now calling <span lang="sw">· Sasa tunaita</span>
-          </p>
+          <p className="qscreen-label">Now serving</p>
           {latest ? (
             <>
               <p className="qscreen-ticket">{latest.ticket}</p>
               <p className="qscreen-to">
-                <span aria-hidden>→</span> {latest.to}
+                <span className="qscreen-to-word">Please go to</span>
+                <span className="qscreen-to-room">{latest.to}</span>
               </p>
             </>
           ) : (
-            <p className="qscreen-to">Please wait to be called · Tafadhali subiri kuitwa</p>
+            <p className="qscreen-waiting">Please wait for your number to be called</p>
           )}
         </section>
 
         <section className="qscreen-side" aria-label="Called earlier">
-          <p className="qscreen-label">Called earlier · Walioitwa</p>
+          <div className="qscreen-table-head">
+            <span>Ticket</span>
+            <span>Go to</span>
+          </div>
           {earlier.length === 0 ? (
-            <p className="qscreen-note">—</p>
+            <p className="qscreen-empty">No earlier calls yet</p>
           ) : (
             <ol className="qscreen-list">
               {earlier.map((c) => (
@@ -254,13 +235,17 @@ export function QueueScreenPage() {
         </section>
       </main>
 
-      <footer className="qscreen-lines">
-        {view?.lines.map((l) => (
-          <span key={l.name} className="qscreen-line">
-            {l.name}: <strong>{l.waiting}</strong> waiting
-          </span>
-        ))}
-        <span className="qscreen-hint">Follow your number on your phone: the link is in your SMS.</span>
+      <footer className="qscreen-bottom">
+        <div className="qscreen-lines">
+          {view?.lines.map((l) => (
+            <span key={l.name} className="qscreen-line">
+              <span className="qscreen-line-name">{l.name}</span>
+              <strong>{l.waiting}</strong>
+              <span className="qscreen-line-word">waiting</span>
+            </span>
+          ))}
+        </div>
+        <span className="qscreen-hint">Your SMS has a link to follow your number</span>
       </footer>
 
       {!soundOn && (
@@ -269,12 +254,8 @@ export function QueueScreenPage() {
         </button>
       )}
       {offline && <p className="qscreen-offline">No connection. Trying again…</p>}
-      {soundOn && view && view.voice !== 'OFF' && (!canSpeak || (view.voice !== 'EN' && !swReady)) && (
-        <p className="qscreen-voice-note">
-          {!canSpeak
-            ? 'This device can’t speak calls: chime only. Try Chrome on a laptop or TV box.'
-            : 'No Kiswahili voice on this device: calls are spoken in English.'}
-        </p>
+      {soundOn && view?.voice === 'EN' && !canSpeak && (
+        <p className="qscreen-voice-note">This device can’t speak calls: chime only.</p>
       )}
     </div>
   );

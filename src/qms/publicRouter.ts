@@ -140,8 +140,11 @@ qmsPublicRouter.post('/t/:code/feedback/more', async (req, res) => {
 /* The waiting-room screen (a TV at the clinic polls this every few seconds). */
 qmsPublicRouter.get('/screen/:code', async (req, res) => {
   const view = await screenView(req.params.code!);
-  if (!view)
+  if (!view) {
+    // Only wrong links count (a working TV asks every few seconds), so guessing codes is slow.
+    if (await overLimit('screen-miss', req, 30)) return void res.status(429).json({ error: 'Too many tries, please wait a while.' });
     return void res.status(404).json({ error: 'This screen link is not valid or the queue is off.' });
+  }
   res.set('Cache-Control', 'no-store');
   res.json(view);
 });

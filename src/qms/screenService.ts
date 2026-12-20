@@ -6,7 +6,7 @@ import { ticketLabel } from './smsText';
 import { isOnTheWay } from './ticketService';
 
 /**
- * The waiting-room screen (acisi.co.ke/screen/<code>): any TV, tablet or
+ * The waiting-room screen (acisi.co.ke/tv/<code>, or /screen/<code>): any TV, tablet or
  * old laptop at the clinic opens the link and shows each ticket as it is
  * called ("047 -> Room 2"), with a chime and, if the clinic switches it
  * on, a spoken call ("Ticket number 47, please go to Room 2"). Ticket numbers, room names and
@@ -15,75 +15,55 @@ import { isOnTheWay } from './ticketService';
  */
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+/**
+ * Screen links are short so the clinic can type them on a TV remote
+ * (acisi.co.ke/tv/k7m2qx): 6 characters, about 890 million possibilities,
+ * and wrong guesses are rate-limited. Links made before 21 Dec 2026 have
+ * 12 characters and keep working ("New link" makes a short one).
+ */
+export const QMS_SCREEN_CODE_LENGTH = 6;
 
 export async function newScreenCode(): Promise<string> {
   for (let i = 0; i < 10; i++) {
     let code = '';
-    for (const b of crypto.randomBytes(12)) code += ALPHABET[b % ALPHABET.length];
+    for (const b of crypto.randomBytes(QMS_SCREEN_CODE_LENGTH)) code += ALPHABET[b % ALPHABET.length];
     if (!(await prisma.clinic.findUnique({ where: { qmsScreenCode: code }, select: { id: true } })))
       return code;
   }
   throw new Error('Could not make a unique QMS screen code');
 }
 
-/** Spoken calls on the screen: off, English, Kiswahili, or English then Kiswahili. */
-export const QMS_SCREEN_VOICE = ['OFF', 'EN', 'SW', 'EN_SW'] as const;
+/** Spoken calls on the screen: off, or English. (Values saved before 21 Dec 2026 as SW / EN_SW count as English.) */
+export const QMS_SCREEN_VOICE = ['OFF', 'EN'] as const;
 export type QmsScreenVoice = (typeof QMS_SCREEN_VOICE)[number];
 export const QMS_SCREEN_VOICE_LABEL: Record<QmsScreenVoice, string> = {
   OFF: 'Off (chime only)',
-  EN: 'English',
-  SW: 'Kiswahili',
-  EN_SW: 'English, then Kiswahili',
+  EN: 'On: say each call in English',
 };
 
 export function screenVoice(value: string | null | undefined): QmsScreenVoice {
-  return (QMS_SCREEN_VOICE as readonly string[]).includes(value ?? '') ? (value as QmsScreenVoice) : 'OFF';
-}
-
-const SW_ONES = ['', 'moja', 'mbili', 'tatu', 'nne', 'tano', 'sita', 'saba', 'nane', 'tisa'];
-const SW_TENS = ['', 'kumi', 'ishirini', 'thelathini', 'arobaini', 'hamsini', 'sitini', 'sabini', 'themanini', 'tisini'];
-
-/** 0-999 in Kiswahili words (47 -> "arobaini na saba", 105 -> "mia moja na tano"). */
-export function swahiliNumber(n: number): string {
-  if (!Number.isInteger(n) || n < 0 || n > 999) return String(n);
-  if (n === 0) return 'sifuri';
-  const parts: string[] = [];
-  const hundreds = Math.floor(n / 100);
-  const rest = n % 100;
-  if (hundreds) parts.push(`mia ${SW_ONES[hundreds]}`);
-  if (rest) {
-    const tens = Math.floor(rest / 10);
-    const ones = rest % 10;
-    const words = tens && ones ? `${SW_TENS[tens]} na ${SW_ONES[ones]}` : tens ? SW_TENS[tens]! : SW_ONES[ones]!;
-    // "mia moja na tano" (105), "mia moja na kumi" (110), but "mia moja arobaini na saba" (147).
-    parts.push(hundreds && (rest < 10 || rest % 10 === 0) ? `na ${words}` : words);
-  }
-  return parts.join(' ');
+  if (value === 'EN' || value === 'SW' || value === 'EN_SW') return 'EN';
+  return 'OFF';
 }
 
 /** What the screen says for one call. Number and room only, never a name. */
-export function callSpeech(number: number, to: string): { en: string; sw: string } {
+export function callSpeech(number: number, to: string): string {
   const room = to.trim();
-  return {
-    en: room ? `Ticket number ${number}, please go to ${room}.` : `Ticket number ${number}, please come forward.`,
-    sw: room
-      ? `Tiketi namba ${swahiliNumber(number)}, tafadhali nenda ${room}.`
-      : `Tiketi namba ${swahiliNumber(number)}, tafadhali karibia.`,
-  };
+  return room ? `Ticket number ${number}, please go to ${room}.` : `Ticket number ${number}, please come forward.`;
 }
 
 export interface ScreenView {
   clinicName: string;
-  /** OFF, EN, SW or EN_SW: whether (and in which languages) the screen speaks each call. */
+  /** OFF or EN: whether the screen says each call out loud. */
   voice: QmsScreenVoice;
   /** Newest first. Each call has its own `id` (the step), so the screen chimes once per call. */
-  calls: { id: string; ticket: string; to: string; calledAt: string; current: boolean; say: { en: string; sw: string } }[];
+  calls: { id: string; ticket: string; to: string; calledAt: string; current: boolean; say: string }[];
   lines: { name: string; waiting: number }[];
   now: string;
 }
 
 export async function screenView(code: string, now: Date = new Date()): Promise<ScreenView | null> {
-  if (!/^[a-z0-9]{12}$/.test(code)) return null;
+  if (!/^([a-z0-9]{6}|[a-z0-9]{12})$/.test(code)) return null;
   const clinic = await prisma.clinic.findUnique({
     where: { qmsScreenCode: code },
     select: { id: true, name: true, qmsEnabled: true, isActive: true, qmsScreenVoice: true },

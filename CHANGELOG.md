@@ -3,6 +3,17 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-21: ACISI QMS: new waiting-room screen look, English only
+
+No database change. The screen is redesigned for TVs: "Now serving" with
+the ticket number and "Please go to Triage 1", a "Ticket / Go to" table of
+earlier calls, the waiting counts and the date and time. Text and spoken
+calls are English only (owner's choice): Spoken calls is now Off / On;
+clinics that had picked Kiswahili get English.
+The screen link is now short, to type on a TV remote:
+`acisi.co.ke/tv/k7m2qx` (6 characters; wrong links are rate-limited).
+Existing `/screen/` links keep working; "New link" makes a short one.
+
 ## 2026-12-20: ACISI QMS: spoken calls on the waiting-room screen
 
 Database: migration `20261220100000_qms_screen_voice` (additive: one column
