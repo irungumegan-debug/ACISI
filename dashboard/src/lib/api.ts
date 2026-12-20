@@ -1229,7 +1229,7 @@ export interface QmsAnalysisSettings {
   emailAvailable: boolean;
 }
 
-export type QmsScreenVoice = 'OFF' | 'EN' | 'SW' | 'EN_SW';
+export type QmsScreenVoice = 'OFF' | 'EN';
 
 export interface QmsScreenSettings {
   url: string;

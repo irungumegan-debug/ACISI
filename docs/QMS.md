@@ -90,16 +90,19 @@ names only, never names. Tap once to switch the sound on (browsers need
 it). "New link" stops old screens. Code: `src/qms/screenService.ts`,
 `web/src/pages/queue/QueueScreenPage.tsx`.
 
-**Spoken calls** (same card, "Spoken calls": Off / English / Kiswahili /
-English, then Kiswahili; off by default): after the chime the screen says
-"Ticket number 47, please go to Room 2" / "Tiketi namba arobaini na saba,
-tafadhali nenda Room 2". Number and room only, never a name. It uses the
-device's own voice (the browser's speech; no sound files, nothing sent
-anywhere). On the tap that switches sound on it says "Sound is on" /
-"Sauti imewashwa" as a test. If the device has no Kiswahili voice, it
-speaks English and shows a small note; if it can't speak at all, chime
-only. Open screens pick a change up within seconds. Best on Chrome (laptop,
-TV box); connect speakers for a big waiting room.
+**Spoken calls** (same card, "Spoken calls": Off / On, English; off by
+default): after the chime the screen says "Ticket number 47, please go to
+Triage 1", using the desk name the staff member set on their queue desk.
+Number and room only, never a name. It uses the device's own voice (the
+browser's speech; no sound files, nothing sent anywhere). On the tap that
+switches sound on it says "Sound is on" as a test. Where the device can't
+speak, chime only, with a small note. Open screens pick a change up within
+seconds. Owner, 21 Dec 2026: English only on the screen and in the voice.
+
+The screen is not mirrored from a desk: each TV opens the screen link
+itself (smart TV browser, or a streaming stick in the TV) over Wi-Fi, and
+every TV on the link shows the same calls. With several TVs in one room,
+let one speak and mute the rest (they poll separately, so voices would echo).
 
 ![Waiting-room screen](qms-waiting-room-screen.png)
 
