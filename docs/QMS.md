@@ -83,7 +83,9 @@ at the end of the day), so feedback can't be traced to the patient.
 
 ## Waiting-room screen
 
-Queue setup → Waiting-room screen: a link (`acisi.co.ke/screen/<code>`) to
+Queue setup → Waiting-room screen: a short link (`acisi.co.ke/tv/<code>`,
+6 characters, easy to type on a TV remote; older 12-character
+`/screen/` links still work, "New link" makes a short one) to
 open on a TV, tablet or laptop. Shows each call big ("047 → Room 2") with a
 chime, earlier calls, and how many wait per line. Ticket numbers and room
 names only, never names. Tap once to switch the sound on (browsers need

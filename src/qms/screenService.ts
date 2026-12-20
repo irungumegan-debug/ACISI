@@ -6,7 +6,7 @@ import { ticketLabel } from './smsText';
 import { isOnTheWay } from './ticketService';
 
 /**
- * The waiting-room screen (acisi.co.ke/screen/<code>): any TV, tablet or
+ * The waiting-room screen (acisi.co.ke/tv/<code>, or /screen/<code>): any TV, tablet or
  * old laptop at the clinic opens the link and shows each ticket as it is
  * called ("047 -> Room 2"), with a chime and, if the clinic switches it
  * on, a spoken call ("Ticket number 47, please go to Room 2"). Ticket numbers, room names and
@@ -15,11 +15,18 @@ import { isOnTheWay } from './ticketService';
  */
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+/**
+ * Screen links are short so the clinic can type them on a TV remote
+ * (acisi.co.ke/tv/k7m2qx): 6 characters, about 890 million possibilities,
+ * and wrong guesses are rate-limited. Links made before 21 Dec 2026 have
+ * 12 characters and keep working ("New link" makes a short one).
+ */
+export const QMS_SCREEN_CODE_LENGTH = 6;
 
 export async function newScreenCode(): Promise<string> {
   for (let i = 0; i < 10; i++) {
     let code = '';
-    for (const b of crypto.randomBytes(12)) code += ALPHABET[b % ALPHABET.length];
+    for (const b of crypto.randomBytes(QMS_SCREEN_CODE_LENGTH)) code += ALPHABET[b % ALPHABET.length];
     if (!(await prisma.clinic.findUnique({ where: { qmsScreenCode: code }, select: { id: true } })))
       return code;
   }
@@ -56,7 +63,7 @@ export interface ScreenView {
 }
 
 export async function screenView(code: string, now: Date = new Date()): Promise<ScreenView | null> {
-  if (!/^[a-z0-9]{12}$/.test(code)) return null;
+  if (!/^([a-z0-9]{6}|[a-z0-9]{12})$/.test(code)) return null;
   const clinic = await prisma.clinic.findUnique({
     where: { qmsScreenCode: code },
     select: { id: true, name: true, qmsEnabled: true, isActive: true, qmsScreenVoice: true },

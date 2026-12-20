@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 /**
- * acisi.co.ke/screen/<code>: the clinic's waiting-room screen (a TV,
+ * acisi.co.ke/tv/<code> (or /screen/<code>): the clinic's waiting-room screen (a TV,
  * tablet or laptop). Shows the ticket being called, big ("047 -> Triage
  * 1"), the calls before it, and how many are waiting in each line, with a
  * chime. Ticket numbers and rooms only, never names. Refreshes every few

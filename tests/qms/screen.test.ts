@@ -47,6 +47,12 @@ describe('waiting-room screen', () => {
     expect(prisma.clinic.findUnique).not.toHaveBeenCalled();
   });
 
+  it('accepts short (6) and older long (12) codes only', async () => {
+    expect(await screenView('k7m2qx')).not.toBeNull();
+    expect(await screenView('k7m2q')).toBeNull();
+    expect(await screenView('k7m2qxk7m2q')).toBeNull();
+  });
+
   it('is off when the clinic’s queue is off', async () => {
     clinic.qmsEnabled = false;
     expect(await screenView('abcdefghjkmn')).toBeNull();
