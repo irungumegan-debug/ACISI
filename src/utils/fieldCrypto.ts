@@ -62,6 +62,7 @@ export const ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
   'qmsPhone',
   // qms_feedback: the patient's optional comment
   'qmsComment',
+  'qmsMoreComment',
 ]);
 
 let cachedKey: Buffer | null | undefined;

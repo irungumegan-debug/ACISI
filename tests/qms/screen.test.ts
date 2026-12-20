@@ -39,7 +39,7 @@ jest.mock('../../src/db/prisma', () => ({
 }));
 
 import { prisma } from '../../src/db/prisma';
-import { screenView } from '../../src/qms/screenService';
+import { callSpeech, screenView, screenVoice, swahiliNumber } from '../../src/qms/screenService';
 
 describe('waiting-room screen', () => {
   it('refuses a malformed code without asking the database', async () => {
@@ -56,13 +56,68 @@ describe('waiting-room screen', () => {
   it('lists calls newest first, one id per call, and counts only patients at the clinic', async () => {
     const view = (await screenView('abcdefghjkmn', new Date('2026-12-07T07:06:00Z')))!;
     expect(view.calls).toEqual([
-      { id: 's2', ticket: '012', to: 'Room 2', calledAt: '2026-12-07T07:05:00.000Z', current: true },
-      { id: 's1', ticket: '009', to: 'the Lab', calledAt: '2026-12-07T07:00:00.000Z', current: false },
+      {
+        id: 's2',
+        ticket: '012',
+        to: 'Room 2',
+        calledAt: '2026-12-07T07:05:00.000Z',
+        current: true,
+        say: { en: 'Ticket number 12, please go to Room 2.', sw: 'Tiketi namba kumi na mbili, tafadhali nenda Room 2.' },
+      },
+      {
+        id: 's1',
+        ticket: '009',
+        to: 'the Lab',
+        calledAt: '2026-12-07T07:00:00.000Z',
+        current: false,
+        say: { en: 'Ticket number 9, please go to the Lab.', sw: 'Tiketi namba tisa, tafadhali nenda the Lab.' },
+      },
     ]);
+    expect(view.voice).toBe('OFF');
     expect(view.lines).toEqual([
       { name: 'Doctor', waiting: 2 },
       { name: 'Lab', waiting: 0 },
     ]);
     expect(JSON.stringify(view)).not.toMatch(/phone|patient/i);
+  });
+
+  it('passes on the clinic’s spoken-calls choice', async () => {
+    clinic.qmsScreenVoice = 'EN_SW';
+    expect((await screenView('abcdefghjkmn'))!.voice).toBe('EN_SW');
+    clinic.qmsScreenVoice = 'something else';
+    expect((await screenView('abcdefghjkmn'))!.voice).toBe('OFF');
+    delete clinic.qmsScreenVoice;
+  });
+});
+
+describe('spoken calls', () => {
+  it('says numbers in Kiswahili', () => {
+    expect(swahiliNumber(0)).toBe('sifuri');
+    expect(swahiliNumber(1)).toBe('moja');
+    expect(swahiliNumber(10)).toBe('kumi');
+    expect(swahiliNumber(11)).toBe('kumi na moja');
+    expect(swahiliNumber(40)).toBe('arobaini');
+    expect(swahiliNumber(47)).toBe('arobaini na saba');
+    expect(swahiliNumber(100)).toBe('mia moja');
+    expect(swahiliNumber(105)).toBe('mia moja na tano');
+    expect(swahiliNumber(110)).toBe('mia moja na kumi');
+    expect(swahiliNumber(200)).toBe('mia mbili');
+    expect(swahiliNumber(147)).toBe('mia moja arobaini na saba');
+    expect(swahiliNumber(999)).toBe('mia tisa tisini na tisa');
+    expect(swahiliNumber(1000)).toBe('1000');
+  });
+
+  it('says the number and the room, never more', () => {
+    expect(callSpeech(47, 'Room 2')).toEqual({
+      en: 'Ticket number 47, please go to Room 2.',
+      sw: 'Tiketi namba arobaini na saba, tafadhali nenda Room 2.',
+    });
+    expect(callSpeech(3, ' ').en).toBe('Ticket number 3, please come forward.');
+  });
+
+  it('only accepts the known choices', () => {
+    expect(screenVoice('SW')).toBe('SW');
+    expect(screenVoice(null)).toBe('OFF');
+    expect(screenVoice('LOUD')).toBe('OFF');
   });
 });

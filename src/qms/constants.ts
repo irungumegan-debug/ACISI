@@ -121,6 +121,8 @@ export const QMS_WAIT_BANDS: readonly { from: number; to: number | null; label: 
   { from: 60, to: null, label: '60+ min' },
 ];
 
+/** "Add more" after sending feedback: at most this many characters. */
+export const QMS_MORE_FEEDBACK_MAX = 1000;
 /** Feedback accepted for this many days after the visit. */
 export const QMS_FEEDBACK_DAYS = 7;
 

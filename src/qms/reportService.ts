@@ -505,18 +505,39 @@ export interface WeeklySummary {
   previousAvgRating: number | null;
 }
 
-/** The weekly summary for the week starting weekStart (a Monday), compared with the week before. Short enough for an SMS. */
-export async function weeklySummary(clinicId: string, weekStart: string): Promise<WeeklySummary> {
-  const weekEnd = addDays(weekStart, 6);
-  const report = await buildReport(clinicId, weekStart, weekEnd);
-  const fmt = (d: string) => `${Number(d.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1]}`;
-  const parts: string[] = [`Week of ${fmt(weekStart)}-${fmt(weekEnd)}: ${report.tickets} patients, ${report.feedbackCount} gave feedback${report.feedbackRate !== null ? ` (${report.feedbackRate}%)` : ''}.`];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12-07" -> "7 Dec". */
+export function shortDay(d: string): string {
+  return `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+}
+
+/** How a period is named in the summary: its heading and what it is compared with. */
+export interface PeriodWords {
+  heading: string;
+  previous: string;
+}
+
+/** Words for a period from..to: a day, a Monday-Sunday week, a calendar month, or any dates. */
+export function periodWords(from: string, to: string): PeriodWords {
+  if (from === to) return { heading: `${shortDay(from)}`, previous: 'the day before' };
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  if (days === 7 && mondayOf(from) === from) return { heading: `Week of ${shortDay(from)}-${shortDay(to)}`, previous: 'last week' };
+  if (from.slice(8) === '01' && from.slice(0, 7) === to.slice(0, 7) && addDays(to, 1).slice(8) === '01') {
+    return { heading: `${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`, previous: 'the month before' };
+  }
+  return { heading: `${shortDay(from)}-${shortDay(to)} ${to.slice(0, 4)}`, previous: `the ${days} days before` };
+}
+
+/** The short summary of a report (short enough for an SMS), compared with the same number of days before. */
+export function summaryText(report: QmsReport): string {
+  const words = periodWords(report.from, report.to);
+  const parts: string[] = [`${words.heading}: ${report.tickets} patients, ${report.feedbackCount} gave feedback${report.feedbackRate !== null ? ` (${report.feedbackRate}%)` : ''}.`];
   if (report.avgRating !== null) {
     const prev = report.previousAvgRating;
-    const trend = prev === null ? '' : prev < report.avgRating ? ` (last week ${prev}, up)` : prev > report.avgRating ? ` (last week ${prev}, down)` : ' (same as last week)';
+    const trend = prev === null ? '' : prev < report.avgRating ? ` (${words.previous} ${prev}, up)` : prev > report.avgRating ? ` (${words.previous} ${prev}, down)` : ` (same as ${words.previous})`;
     parts.push(`Visit rating ${report.avgRating}${trend}.`);
   }
-  if (report.nps) parts.push(`Would recommend: ${report.nps.score}${report.previousNps !== null ? ` (last week ${report.previousNps})` : ''}.`);
+  if (report.nps) parts.push(`Would recommend: ${report.nps.score}${report.previousNps !== null ? ` (${words.previous} ${report.previousNps})` : ''}.`);
   const rated = report.points.filter((p) => p.avgRating !== null && p.answers >= 5);
   if (rated.length >= 2) {
     const best = [...rated].sort((a, b) => b.avgRating! - a.avgRating!)[0]!;
@@ -530,5 +551,50 @@ export async function weeklySummary(clinicId: string, weekStart: string): Promis
   const slowest = report.points.filter((p) => p.avgWaitMinutes !== null).sort((a, b) => b.avgWaitMinutes! - a.avgWaitMinutes!)[0];
   if (slowest) parts.push(`Longest wait: ${slowest.name}, ${slowest.avgWaitMinutes} min.`);
   if (report.remote) parts.push(`From home: ${report.remote.joined}, ${report.remote.arrived} arrived.`);
-  return { weekStart, weekEnd, text: parts.join(' '), report, previousAvgRating: report.previousAvgRating };
+  return parts.join(' ');
+}
+
+/**
+ * The full analysis as plain text (for email): the summary, then what to
+ * work on, what to keep doing, findings and each room. Numbers and fixed
+ * advice only: never patients' comments (they can name people or patients).
+ */
+export function analysisText(report: QmsReport, clinicName: string): string {
+  const words = periodWords(report.from, report.to);
+  const lines: string[] = [`ACISI QMS analysis, ${clinicName}`, `${words.heading} (${report.from} to ${report.to}), compared with ${words.previous}.`, '', summaryText(report), ''];
+  lines.push(`Patients: ${report.tickets}. Finished: ${report.finished}. Not here: ${report.noShows}. Cancelled: ${report.cancelled}.`);
+  if (report.gotHelp) lines.push(`Got the help they came for: ${report.gotHelp.yes} yes, ${report.gotHelp.partly} partly, ${report.gotHelp.no} no.`);
+  if (report.busiest) lines.push(`Busiest: ${report.busiest.weekday} ${report.busiest.hour} (${report.busiest.tickets} patients).`);
+  if (report.priorities.length) {
+    lines.push('', 'WORK ON FIRST');
+    report.priorities.forEach((p, i) => lines.push(`${i + 1}. ${p.room}: ${p.label} (${p.count} patients, ${p.share}%). ${p.suggestion}`));
+  }
+  if (report.keepDoing.length) {
+    lines.push('', 'KEEP DOING');
+    report.keepDoing.forEach((k, i) => lines.push(`${i + 1}. ${k.room}: ${k.label} (${k.count} patients).`));
+  }
+  if (report.findings.length) {
+    lines.push('', 'FINDINGS');
+    for (const f of report.findings) lines.push(`- ${f}`);
+  }
+  if (report.points.length) {
+    lines.push('', 'ROOMS');
+    for (const p of report.points) {
+      const bits = [`served ${p.served}`];
+      if (p.avgWaitMinutes !== null) bits.push(`average wait ${p.avgWaitMinutes} min`);
+      if (p.avgServiceMinutes !== null) bits.push(`time with staff ${p.avgServiceMinutes} min`);
+      if (p.avgRating !== null) bits.push(`rating ${p.avgRating} from ${p.answers} answers${p.previousAvgRating !== null ? ` (before: ${p.previousAvgRating})` : ''}`);
+      lines.push(`${p.name}: ${bits.join(', ')}.`);
+      for (const f of p.findings) lines.push(`  - ${f}`);
+    }
+  }
+  lines.push('', 'Patients\' comments are not in this email: read them in the console, Queue reports, Feedback.');
+  return lines.join('\n');
+}
+
+/** The weekly summary for the week starting weekStart (a Monday), compared with the week before. Short enough for an SMS. */
+export async function weeklySummary(clinicId: string, weekStart: string): Promise<WeeklySummary> {
+  const weekEnd = addDays(weekStart, 6);
+  const report = await buildReport(clinicId, weekStart, weekEnd);
+  return { weekStart, weekEnd, text: summaryText(report), report, previousAvgRating: report.previousAvgRating };
 }

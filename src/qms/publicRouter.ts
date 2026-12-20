@@ -1,9 +1,9 @@
 import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { redis } from '../config/redis';
-import { QMS_JOIN_LIMIT, QMS_JOIN_WINDOW_SECONDS, QMS_REMOTE_JOIN_LIMIT } from './constants';
+import { QMS_JOIN_LIMIT, QMS_JOIN_WINDOW_SECONDS, QMS_MORE_FEEDBACK_MAX, QMS_REMOTE_JOIN_LIMIT } from './constants';
 import { arriveAtClinic, clinicForRemoteCode, remoteJoin, remoteStatus } from './remoteService';
-import { clinicForJoinCode, publicTicketView, submitFeedback } from './publicService';
+import { addMoreFeedback, clinicForJoinCode, publicTicketView, submitFeedback } from './publicService';
 import { createTicket, QmsError } from './ticketService';
 import { screenView } from './screenService';
 
@@ -117,6 +117,21 @@ qmsPublicRouter.post('/remote/:code', async (req, res) => {
   if (!parsed.success) return void res.status(400).json({ error: 'Enter your phone number and how long it takes you to get here.' });
   try {
     res.status(201).json(await remoteJoin(clinic, parsed.data));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+const moreSchema = z.object({ text: z.string().max(QMS_MORE_FEEDBACK_MAX) });
+
+/* "Add more" after sending feedback (once). */
+qmsPublicRouter.post('/t/:code/feedback/more', async (req, res) => {
+  if (await overLimit('feedback', req, 20)) return void res.status(429).json({ error: 'Too many tries, please wait a few minutes.' });
+  const parsed = moreSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: `Write up to ${QMS_MORE_FEEDBACK_MAX} characters.` });
+  try {
+    await addMoreFeedback(req.params.code!, parsed.data.text);
+    res.status(201).json({ ok: true });
   } catch (err) {
     fail(res, err);
   }

@@ -16,7 +16,7 @@ interface TicketView {
   peopleAhead: number | null;
   staffAway: boolean;
   calledTo: string | null;
-  feedback: { canGive: boolean; given: boolean; rooms: FeedbackRoom[] };
+  feedback: { canGive: boolean; given: boolean; canAddMore: boolean; moreAdded: boolean; rooms: FeedbackRoom[] };
   remote: {
     arrived: boolean;
     travelMinutes: number | null;
@@ -266,6 +266,9 @@ function FeedbackForm({ code, view, lang, onSent }: { code: string; view: Ticket
         <p className="qms-status qms-done" style={{ marginTop: 0 }}>
           {t.thanks}
         </p>
+        {(view.feedback.canAddMore || view.feedback.moreAdded || !view.feedback.given) && (
+          <AddMore code={code} lang={lang} alreadyAdded={view.feedback.moreAdded} onSent={onSent} />
+        )}
       </div>
     );
   }
@@ -404,6 +407,73 @@ function FeedbackForm({ code, view, lang, onSent }: { code: string; view: Ticket
           {sending ? t.sending : t.send}
         </button>
       </div>
+    </form>
+  );
+}
+
+/** "Add more feedback": once, after sending, on the same link while feedback is open. */
+function AddMore({ code, lang, alreadyAdded, onSent }: { code: string; lang: Lang; alreadyAdded: boolean; onSent: () => void }) {
+  const t = TEXT[lang];
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(alreadyAdded);
+
+  if (done) return <p className="qms-note">{t.addMoreThanks}</p>;
+  if (!open) {
+    return (
+      <button type="button" className="qms-btn" style={{ marginTop: 12 }} onClick={() => setOpen(true)}>
+        {t.addMore}
+      </button>
+    );
+  }
+
+  async function submit(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!text.trim()) {
+      setError(t.addMoreEmpty);
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/qms/t/${encodeURIComponent(code)}/feedback/more`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.trim() }),
+      });
+      if (res.ok || res.status === 409) {
+        setDone(true);
+        onSent();
+        return;
+      }
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(body.error ?? 'Something went wrong. Please try again.');
+    } catch {
+      setError(t.offline);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} style={{ marginTop: 12, textAlign: 'left' }}>
+      <p className="qms-note" style={{ textAlign: 'left', marginTop: 0 }}>
+        {t.addMoreHint}
+      </p>
+      <label className="qms-field">
+        {t.addMoreLabel}
+        <textarea className="qms-textarea" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+      </label>
+      {error && (
+        <p className="qms-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="qms-btn" disabled={sending}>
+        {sending ? t.sending : t.addMoreSend}
+      </button>
     </form>
   );
 }

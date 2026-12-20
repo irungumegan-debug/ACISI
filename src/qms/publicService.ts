@@ -1,9 +1,9 @@
 import { prisma } from '../db/prisma';
 import { recordAuditEvent } from '../services/auditService';
-import { QMS_REMOTE_GRACE_MINUTES, QMS_ASPECTS, QMS_FEEDBACK_DAYS, QMS_FEEDBACK_MAX_ROOMS, QMS_GOT_HELP, QMS_ROOM_TYPES, QmsAspect, QmsGotHelp, roomType } from './constants';
+import { QMS_REMOTE_GRACE_MINUTES, QMS_ASPECTS, QMS_FEEDBACK_DAYS, QMS_FEEDBACK_MAX_ROOMS, QMS_GOT_HELP, QMS_MORE_FEEDBACK_MAX, QMS_ROOM_TYPES, QmsAspect, QmsGotHelp, roomType } from './constants';
 import { ticketLabel } from './smsText';
 import { availableStaffIds, estimateWaitMinutes, isOnTheWay, peopleAhead, QmsError } from './ticketService';
-import { alertsForFeedback } from './alertService';
+import { alertsForAddedFeedback, alertsForFeedback } from './alertService';
 
 /**
  * What the patient's own phone sees (acisi.co.ke/q/<code>, no login): their
@@ -21,7 +21,8 @@ export interface PublicTicketView {
   /** Nobody is serving this line right now (break, away or not started). */
   staffAway: boolean;
   calledTo: string | null;
-  feedback: { canGive: boolean; given: boolean; rooms: FeedbackRoomQuestion[] };
+  /** canAddMore: feedback was sent and the patient can still add to it (once, within the feedback days). */
+  feedback: { canGive: boolean; given: boolean; canAddMore: boolean; moreAdded: boolean; rooms: FeedbackRoomQuestion[] };
   /** Checked in from home: null for tickets taken at the clinic. */
   remote: RemoteTicketView | null;
 }
@@ -73,7 +74,7 @@ async function findByCode(code: string) {
   if (!/^[a-z0-9]{8}$/.test(code)) return null;
   return prisma.qmsTicket.findUnique({
     where: { publicCode: code },
-    include: { clinic: { select: { name: true, qmsEnabled: true } }, servicePoint: { select: { name: true } }, feedback: { select: { id: true } } },
+    include: { clinic: { select: { name: true, qmsEnabled: true } }, servicePoint: { select: { name: true } }, feedback: { select: { id: true, moreAddedAt: true } } },
   });
 }
 
@@ -94,6 +95,8 @@ export async function publicTicketView(code: string): Promise<PublicTicketView |
     feedback: {
       canGive,
       given: Boolean(t.feedback),
+      canAddMore: Boolean(t.feedback && !t.feedback.moreAddedAt && feedbackOpen(t.closedAt)),
+      moreAdded: Boolean(t.feedback?.moreAddedAt),
       rooms: canGive ? await roomsVisited(t.id) : [],
     },
     remote:
@@ -180,6 +183,25 @@ export async function submitFeedback(code: string, input: FeedbackInput): Promis
     gotHelp,
     rooms: rooms.map((r) => ({ servicePointId: r.servicePointId, name: visited.get(r.servicePointId)!.name, rating: r.rating, issues: r.issues })),
   });
+}
+
+/**
+ * "Add more": after sending feedback, the patient can add to it once, on
+ * the same link, while feedback is open. Kept with the first answer (the
+ * admin sees both under Feedback); warning words raise the same alert.
+ */
+export async function addMoreFeedback(code: string, text: string): Promise<void> {
+  const t = await findByCode(code);
+  if (!t || !t.clinic.qmsEnabled) throw new QmsError('This link is not valid.', 404);
+  if (!t.feedback) throw new QmsError('Please send your feedback first.');
+  if (t.feedback.moreAddedAt) throw new QmsError('Thank you, what you added was already received.', 409);
+  if (!feedbackOpen(t.closedAt)) throw new QmsError(`Feedback closes ${QMS_FEEDBACK_DAYS} days after the visit.`);
+  const more = text.trim().slice(0, QMS_MORE_FEEDBACK_MAX);
+  if (!more) throw new QmsError('Write what you would like to add.');
+  const saved = await prisma.qmsFeedback.updateMany({ where: { id: t.feedback.id, moreAddedAt: null }, data: { qmsMoreComment: more, moreAddedAt: new Date() } });
+  if (!saved.count) throw new QmsError('Thank you, what you added was already received.', 409);
+  await recordAuditEvent({ actorType: 'SYSTEM', clinicId: t.clinicId, action: 'QMS_FEEDBACK_ADDED_TO', entityType: 'QmsTicket', entityId: t.id, metadata: { length: more.length } });
+  await alertsForAddedFeedback({ clinicId: t.clinicId, ticketId: t.id, text: more });
 }
 
 /** The clinic behind a QR poster code, if its queue is on. */

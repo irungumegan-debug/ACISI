@@ -1,13 +1,11 @@
 import { prisma } from '../db/prisma';
 import { sendSms } from '../services/smsService';
 import { kenyaToday } from '../utils/kenyaTime';
-import { logger } from '../utils/logger';
 import { QMS_CALL_REMINDER_MINUTES, QMS_NEARLY_NEXT_AHEAD } from './constants';
 import { callSms, nearlyNextSms } from './smsText';
 import { peopleAhead } from './ticketService';
 import { sweepQueueAlerts } from './alertService';
 import { sweepRemote } from './remoteService';
-import { mondayOf, addDays, weeklySummary } from './reportService';
 
 /**
  * Scheduled QMS work. Every minute (with the "nearly next" sweep):
@@ -15,7 +13,7 @@ import { mondayOf, addDays, weeklySummary } from './reportService';
  * "leave now" and the 10-minute grace for patients checking in from home,
  * and the line-stuck / long-wait alerts. Every hour (maintenance): delete
  * phone numbers from tickets of earlier days, close tickets left open from
- * earlier days, and send the weekly summary on Monday morning.
+ * earlier days. The scheduled analysis for admins: analysisService.ts.
  */
 
 export async function sweepQms(now: Date = new Date()): Promise<{ nearlyNext: number; reminders: number; alerts: number; leaveNow: number; remoteEnded: number }> {
@@ -69,27 +67,4 @@ export async function qmsDailyCleanup(now: Date = new Date()): Promise<{ phonesD
     await prisma.qmsTicketStep.updateMany({ where: { ticketId: t.id, endedAt: null }, data: { endedAt: now, outcome: 'CANCELLED' } });
   }
   return { phonesDeleted: phones.count, ticketsClosed: stale.length };
-}
-
-/** Monday from 07:00 (Kenya): last week's summary by SMS to each QMS clinic's admins, once. */
-export async function sendWeeklyQmsSummaries(now: Date = new Date()): Promise<{ sent: number }> {
-  const today = kenyaToday(now);
-  const kenyaHourNow = new Date(now.getTime() + 3 * 3600000).getUTCHours();
-  if (mondayOf(today) !== today || kenyaHourNow < 7) return { sent: 0 };
-  const lastWeek = addDays(today, -7);
-  const clinics = await prisma.clinic.findMany({ where: { qmsEnabled: true, isActive: true, OR: [{ qmsWeeklySentFor: null }, { qmsWeeklySentFor: { not: lastWeek } }] }, select: { id: true, name: true } });
-  let sent = 0;
-  for (const clinic of clinics) {
-    const claimed = await prisma.clinic.updateMany({ where: { id: clinic.id, OR: [{ qmsWeeklySentFor: null }, { qmsWeeklySentFor: { not: lastWeek } }] }, data: { qmsWeeklySentFor: lastWeek } });
-    if (!claimed.count) continue;
-    const summary = await weeklySummary(clinic.id, lastWeek);
-    if (!summary.report.tickets) continue;
-    const admins = await prisma.staff.findMany({ where: { clinicId: clinic.id, role: 'ADMIN', isActive: true }, select: { phoneNumber: true } });
-    for (const a of admins) {
-      await sendSms(a.phoneNumber, `ACISI QMS, ${clinic.name}. ${summary.text} Details: console, Queue reports.`, 'QMS_WEEKLY_SUMMARY');
-      sent++;
-    }
-    logger.info({ clinicId: clinic.id, admins: admins.length }, 'QMS weekly summary sent');
-  }
-  return { sent };
 }
