@@ -3,6 +3,33 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-20: ACISI QMS: spoken calls on the waiting-room screen
+
+Database: migration `20261220100000_qms_screen_voice` (additive: one column
+on `clinics`, `qmsScreenVoice`, default OFF; undo in
+`prisma/rollback/20261220100000_qms_screen_voice.down.sql`). Off for every
+clinic until its admin chooses English, Kiswahili or both (Queue setup ->
+Waiting-room screen -> Spoken calls). After the chime the screen says the
+ticket number and the room ("Ticket number 47, please go to Room 2"),
+never a name, using the device's own voice: nothing is sent anywhere. The
+change is recorded in the audit trail (`QMS_SCREEN_VOICE_CHANGED`).
+
+## 2026-12-14: ACISI QMS: analysis on request, how often it comes, "add more" feedback
+
+Database: migration `20261214100000_qms_analysis_requests` (additive: three
+columns on `clinics` for how often the analysis comes and what was last
+sent; two on `qms_feedback` for the added text (encrypted) and when; undo
+in `prisma/rollback/20261214100000_qms_analysis_requests.down.sql`).
+- Clinic admins: "Send me this analysis" on the QMS reports sends the dates
+  on screen by SMS (and email where they have one), at most 5 a day; and
+  "Analysis by SMS" chooses Off / daily / weekly (as before, the default) /
+  monthly, sent from 07:00 Kenya time. Counts and averages only, never
+  patients' comments. Both recorded in the audit trail.
+- Patients: after rating a visit, they can add more feedback once (up to
+  1000 characters) while feedback is still open. It is encrypted, shown to
+  clinic admins as "Added later", and checked for warning words like the
+  first comment.
+
 ## 2026-12-06: QMS poster: a new number after a finished visit
 
 No database change. Scanning the QR poster again on the same day used to
