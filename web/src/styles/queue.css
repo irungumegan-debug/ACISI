@@ -93,4 +93,5 @@
 .qscreen-big-note { font-size: clamp(24px, 3vw, 48px); font-weight: 700; }
 .qscreen-sound { position: absolute; left: 50%; top: 1.6vh; transform: translateX(-50%); border: 0; border-radius: 999px; background: #e8c46a; color: #0b1f3a; font-size: clamp(18px, 2vw, 32px); font-weight: 800; padding: 1.6vh 3vw; cursor: pointer; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
 .qscreen-offline { position: absolute; top: 1vh; left: 50%; transform: translateX(-50%); margin: 0; background: #b42318; padding: 0.6vh 1.5vw; border-radius: 999px; font-weight: 700; }
+.qscreen-voice-note { position: absolute; bottom: 1vh; right: 1.5vw; margin: 0; font-size: clamp(12px, 1vw, 16px); opacity: 0.7; }
 @media (max-width: 760px) { .qscreen-main { grid-template-columns: 1fr; } .qscreen-hint { margin-left: 0; } }

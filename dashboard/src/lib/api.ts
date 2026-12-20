@@ -1229,6 +1229,14 @@ export interface QmsAnalysisSettings {
   emailAvailable: boolean;
 }
 
+export type QmsScreenVoice = 'OFF' | 'EN' | 'SW' | 'EN_SW';
+
+export interface QmsScreenSettings {
+  url: string;
+  voice: QmsScreenVoice;
+  voiceOptions: { key: QmsScreenVoice; label: string }[];
+}
+
 export interface QmsRemoteSettings {
   enabled: boolean;
   opens: string;
@@ -1262,10 +1270,13 @@ export const qmsApi = {
     return request<{ ok: true }>('/qms/join-poster/regenerate', { method: 'POST' });
   },
   screenLink() {
-    return request<{ url: string }>('/qms/screen');
+    return request<QmsScreenSettings>('/qms/screen');
   },
   regenerateScreenLink() {
-    return request<{ url: string }>('/qms/screen/regenerate', { method: 'POST' });
+    return request<QmsScreenSettings>('/qms/screen/regenerate', { method: 'POST' });
+  },
+  saveScreenVoice(voice: QmsScreenVoice) {
+    return request<QmsScreenSettings>('/qms/screen/voice', { method: 'PUT', body: JSON.stringify({ voice }) });
   },
   createTicket(input: { phone?: string | null; servicePointId?: string; priority?: boolean }) {
     return request<QmsCreatedTicket>('/qms/tickets', { method: 'POST', body: JSON.stringify(input) });

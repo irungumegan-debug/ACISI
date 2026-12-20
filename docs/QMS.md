@@ -90,6 +90,17 @@ names only, never names. Tap once to switch the sound on (browsers need
 it). "New link" stops old screens. Code: `src/qms/screenService.ts`,
 `web/src/pages/queue/QueueScreenPage.tsx`.
 
+**Spoken calls** (same card, "Spoken calls": Off / English / Kiswahili /
+English, then Kiswahili; off by default): after the chime the screen says
+"Ticket number 47, please go to Room 2" / "Tiketi namba arobaini na saba,
+tafadhali nenda Room 2". Number and room only, never a name. It uses the
+device's own voice (the browser's speech; no sound files, nothing sent
+anywhere). On the tap that switches sound on it says "Sound is on" /
+"Sauti imewashwa" as a test. If the device has no Kiswahili voice, it
+speaks English and shows a small note; if it can't speak at all, chime
+only. Open screens pick a change up within seconds. Best on Chrome (laptop,
+TV box); connect speakers for a big waiting room.
+
 ![Waiting-room screen](qms-waiting-room-screen.png)
 
 ## Check in from home

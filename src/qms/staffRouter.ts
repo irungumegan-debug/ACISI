@@ -30,7 +30,7 @@ import { addDays, buildReport, mondayOf, weeklySummary } from './reportService';
 import { analysisEmailAvailable, QMS_ANALYSIS_REQUESTS_PER_DAY, QMS_SUMMARY_EVERY, QMS_SUMMARY_EVERY_LABEL, sendAnalysisTo, summaryEvery } from './analysisService';
 import { redis } from '../config/redis';
 import { newJoinCode } from './joinCode';
-import { newScreenCode } from './screenService';
+import { newScreenCode, QMS_SCREEN_VOICE, QMS_SCREEN_VOICE_LABEL, screenVoice } from './screenService';
 import { HHMM, kenyaClock, newRemoteCode } from './remoteService';
 import { QMS_REMOTE_GRACE_MINUTES } from './constants';
 
@@ -166,13 +166,17 @@ qmsStaffRouter.post('/join-poster/regenerate', requireAdmin, async (req, res) =>
 /* ------------------------------------------------ waiting-room screen */
 
 async function screenLink(clinicId: string) {
-  const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { qmsScreenCode: true } });
+  const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { qmsScreenCode: true, qmsScreenVoice: true } });
   let code = clinic?.qmsScreenCode;
   if (!code) {
     code = await newScreenCode();
     await prisma.clinic.update({ where: { id: clinicId }, data: { qmsScreenCode: code } });
   }
-  return { url: `https://${QMS_LINK_HOST}/screen/${code}` };
+  return {
+    url: `https://${QMS_LINK_HOST}/screen/${code}`,
+    voice: screenVoice(clinic?.qmsScreenVoice),
+    voiceOptions: QMS_SCREEN_VOICE.map((key) => ({ key, label: QMS_SCREEN_VOICE_LABEL[key] })),
+  };
 }
 
 qmsStaffRouter.get('/screen', requireAdmin, async (req, res) => {
@@ -190,6 +194,27 @@ qmsStaffRouter.post('/screen/regenerate', requireAdmin, async (req, res) => {
     action: 'QMS_SCREEN_CODE_REGENERATED',
     entityType: 'Clinic',
     entityId: clinicId,
+  });
+  res.json(await screenLink(clinicId));
+});
+
+const screenVoiceSchema = z.object({ voice: z.enum(QMS_SCREEN_VOICE) });
+
+/* Spoken calls: open screens pick the change up at their next refresh (a few seconds). */
+qmsStaffRouter.put('/screen/voice', requireAdmin, async (req, res) => {
+  const parsed = screenVoiceSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: 'Choose how the screen should call patients.' });
+  const { clinicId, staffId } = session(req);
+  await prisma.clinic.update({ where: { id: clinicId }, data: { qmsScreenVoice: parsed.data.voice } });
+  await recordAuditEvent({
+    actorType: 'STAFF',
+    actorId: staffId,
+    staffId,
+    clinicId,
+    action: 'QMS_SCREEN_VOICE_CHANGED',
+    entityType: 'Clinic',
+    entityId: clinicId,
+    metadata: { voice: parsed.data.voice },
   });
   res.json(await screenLink(clinicId));
 });

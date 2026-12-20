@@ -11,7 +11,7 @@ import {
   QrCode,
   Route,
 } from 'lucide-react';
-import { qmsApi, QmsRemoteSettings, QmsServicePoint } from '../../lib/api';
+import { qmsApi, QmsRemoteSettings, QmsScreenSettings, QmsScreenVoice, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { errorText, Notice } from './qmsShared';
 
@@ -298,15 +298,32 @@ function PosterCard() {
 
 /** The waiting-room screen: a link to open on a TV or tablet at the clinic (numbers and rooms only, with a chime). */
 function ScreenCard() {
-  const [url, setUrl] = useState<string | null>(null);
+  const [screen, setScreen] = useState<QmsScreenSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [savingVoice, setSavingVoice] = useState(false);
+  const [voiceSaved, setVoiceSaved] = useState(false);
+  const url = screen?.url ?? null;
   useEffect(() => {
     qmsApi
       .screenLink()
-      .then((r) => setUrl(r.url))
+      .then(setScreen)
       .catch((err) => setError(errorText(err)));
   }, []);
+
+  function changeVoice(voice: QmsScreenVoice): void {
+    setSavingVoice(true);
+    setVoiceSaved(false);
+    setError(null);
+    qmsApi
+      .saveScreenVoice(voice)
+      .then((r) => {
+        setScreen(r);
+        setVoiceSaved(true);
+      })
+      .catch((err) => setError(errorText(err)))
+      .finally(() => setSavingVoice(false));
+  }
 
   return (
     <Card title="Waiting-room screen" icon={Monitor}>
@@ -344,12 +361,37 @@ function ScreenCard() {
                 if (!confirm('Make a new screen link? Screens open on the old link stop updating.')) return;
                 void qmsApi
                   .regenerateScreenLink()
-                  .then((r) => setUrl(r.url))
+                  .then(setScreen)
                   .catch((err) => setError(errorText(err)));
               }}
             >
               New link
             </button>
+          </div>
+          <div className="mt-5">
+            <label htmlFor="qms-screen-voice" className={field.label}>
+              Spoken calls
+            </label>
+            <select
+              id="qms-screen-voice"
+              className={`${field.input} max-w-xs`}
+              value={screen?.voice ?? 'OFF'}
+              disabled={savingVoice}
+              onChange={(e) => changeVoice(e.target.value as QmsScreenVoice)}
+            >
+              {screen?.voiceOptions.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-sm text-ink-500">
+              After the chime, the screen says the call out loud: &quot;Ticket number 47, please go to Room 2&quot; or
+              &quot;Tiketi namba arobaini na saba, tafadhali nenda Room 2&quot;. Number and room only, never a name.
+              It uses the device&apos;s own voice: connect speakers for a big waiting room. Open screens switch within
+              a few seconds; tap the screen once after opening it so the sound can play.
+              {voiceSaved && <span className="ml-1 font-semibold text-emerald-700">Saved.</span>}
+            </p>
           </div>
         </>
       ) : (
