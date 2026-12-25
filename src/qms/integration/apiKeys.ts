@@ -55,7 +55,7 @@ export async function createApiKey(input: { clinicId: string; staffId: string; n
   const created = await prisma.qmsApiKey.create({
     data: { clinicId: input.clinicId, name: input.name, prefix: key.slice(0, QMS_API_KEY_PREFIX.length + 6), keyHash: hashKey(key), createdByStaffId: input.staffId },
   });
-  await recordAuditEvent({ actorType: 'STAFF', actorId: input.staffId, staffId: input.staffId, clinicId: input.clinicId, action: 'QMS_API_KEY_CREATED', entityType: 'QmsApiKey', entityId: created.id, metadata: { name: input.name, prefix: created.prefix } });
+  await recordAuditEvent({ actorType: 'STAFF', actorId: input.staffId, staffId: input.staffId, clinicId: input.clinicId, action: 'QMS_API_KEY_CREATED', entityType: 'QmsApiKey', entityId: created.id, metadata: { prefix: created.prefix } });
   return { ...view(created), key };
 }
 

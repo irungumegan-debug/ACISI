@@ -91,7 +91,7 @@ export async function saveSsoSettings(clinicId: string, staffId: string, input: 
     action: 'SSO_SETTINGS_CHANGED',
     entityType: 'ClinicSso',
     entityId: clinicId,
-    metadata: { provider: input.provider, emailDomain, enabled: input.enabled, secretChanged: Boolean(secret) },
+    metadata: { provider: input.provider, domain: emailDomain, enabled: input.enabled, secretChanged: Boolean(secret) },
   });
   return getSsoSettings(clinicId);
 }
@@ -191,5 +191,5 @@ export async function finishSso(
 
 /** Records a refused sign-in (code only: no email, no token). */
 export async function auditSsoRefused(code: string, clinicId?: string): Promise<void> {
-  await recordAuditEvent({ actorType: 'SYSTEM', clinicId, action: 'STAFF_SSO_REFUSED', entityType: 'ClinicSso', entityId: clinicId, metadata: { reason: code } });
+  await recordAuditEvent({ actorType: 'SYSTEM', clinicId, action: 'STAFF_SSO_REFUSED', entityType: 'ClinicSso', entityId: clinicId, metadata: { code } });
 }
