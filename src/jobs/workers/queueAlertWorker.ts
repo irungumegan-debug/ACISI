@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger';
 import { QueueAlertJobData } from '../queue';
 import { sendNearlyNextSms } from '../../services/queueStatusService';
 import { sweepQms } from '../../qms/jobs';
+import { recordQueueSweep } from '../../health/readiness';
 
 /** Once a minute: "you're nearly next" SMS to waiting patients (services/queueStatusService.ts), and the ACISI QMS sweep (qms/jobs.ts). */
 export function startQueueAlertWorker(): Worker<QueueAlertJobData> {
@@ -18,7 +19,10 @@ export function startQueueAlertWorker(): Worker<QueueAlertJobData> {
         if (qms.nearlyNext + qms.reminders + qms.alerts > 0) logger.info(qms, 'QMS sweep');
       } catch (err) {
         logger.error({ err }, 'QMS sweep failed');
+        return;
       }
+      // Heartbeat for /readyz: the uptime monitor alerts when this stops.
+      await recordQueueSweep().catch((err) => logger.error({ err }, 'Could not record the queue sweep heartbeat'));
     },
     { connection: redisQueueConnection },
   );

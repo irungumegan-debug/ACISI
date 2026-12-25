@@ -38,6 +38,7 @@ Patient data must be stored and processed only in Kenya.
 systemctl status acisi --no-pager | head -5        # should say "active (running)"
 sudo journalctl -u acisi -n 50 --no-pager               # recent app logs
 curl -s https://acisi.co.ke/healthz; echo          # {"status":"ok"}
+curl -s https://acisi.co.ke/readyz; echo           # database, Redis, queue job: all "ok"
 free -h; df -h /                                   # memory and disk
 redis-cli info memory | grep used_memory_human     # Redis (cap 64 MB)
 systemctl list-timers acisi-backup.timer certbot.timer --no-pager
@@ -627,6 +628,60 @@ main server is left with the add-only key and nothing else.
   `acisi-db-*.dump.age` from the vault to the main server and run
   `sudo acisi-restore-test /path/to/that/file`.
 
+## Uptime alert (Angani)
+
+Gap G6. A check on the **Angani** server (not the main server: a monitor on
+the server it watches can't report that server being down) opens
+`https://acisi.co.ke/readyz` every minute. `/readyz` answers `ok` only when
+the app, the database, Redis and the once-a-minute queue job (QMS call
+reminders, "nearly next" SMS, queue alerts) all work; it returns only
+`ok`/`fail` per part, never data or error details.
+
+- After **3 failed checks in a row** (about 3 minutes): one SMS, "ACISI
+  ALERT: acisi.co.ke is down since 10:42 (failing: database)". A reminder
+  every hour while it stays down, and "ACISI is back up ... down about 25 min"
+  when it recovers. Times are Kenya time.
+- Once a day: an SMS if the HTTPS certificate ends within 14 days, or if
+  the backup vault on Angani says no new backup has arrived for 26 hours.
+- Every check is written down (`/var/lib/acisi-monitor/checks-YYYY-MM.csv`,
+  kept 400 days) with the outages (`incidents.csv`): evidence for DHA
+  records and for an uptime promise to clinics.
+- The SMS go through Mobile Sasa with ACISI's token, saved on Angani in
+  `/etc/acisi-monitor/monitor.env` (root only). They name no patient and
+  no data.
+
+**Install (once, about 10 minutes).** Needs: the main server updated with
+the release that has `/readyz` (until then it checks `/healthz`), and the
+Angani login from "Off-server backup copy (Angani)" step A.
+
+1. Copy the setup to Angani (from your computer or the main server;
+   replace `PORT` and `ADMIN` as in that section):
+   ```
+   scp -P PORT deploy/monitor/setup-uptime-monitor.sh ADMIN@102.221.32.220:
+   ssh -t -p PORT ADMIN@102.221.32.220 "sudo bash setup-uptime-monitor.sh"
+   ```
+   It asks for the phone numbers to alert (`2547XXXXXXXX`, commas between
+   them; Safaricom, because of the sender ID) and the Mobile Sasa token
+   (on the main server: `sudo grep MOBILESASA_API_TOKEN /etc/acisi/acisi.env`).
+   Nothing shows while you paste the token; that's normal.
+2. Test SMS (on Angani): `sudo acisi-uptime-check --test`. Each number
+   should get "ACISI monitor test ...". If it says "test SMS failed",
+   Mobile Sasa may only accept the main server's address: ask Mobile Sasa
+   to allow `102.221.32.220` too.
+3. Check it runs: `systemctl list-timers acisi-uptime.timer --no-pager` and
+   `journalctl -t acisi-uptime -n 5 --no-pager` (no lines means all
+   checks passed; only failures and SMS are logged).
+4. Real test, at a quiet time: on the main server
+   `sudo systemctl stop acisi`, wait 4 minutes for the ALERT SMS, then
+   `sudo systemctl start acisi` and wait for "back up". Note the date and
+   result in the DHA records log (G6).
+
+**Uptime per month** (for records or a clinic): `sudo acisi-uptime-report`.
+To change the numbers or the token, run step 1 again (Enter keeps the old
+ones). When an alert comes: "Everyday checks" and "Site shows 502 Bad
+Gateway" above; `failing: queue job` means the job worker is stuck:
+`sudo systemctl restart acisi`.
+
 ## Full rebuild test on the Angani server (fills the RTO blanks)
 
 Measures how long it takes to rebuild ACISI from nothing on a new server in
@@ -946,10 +1001,8 @@ root only). Check: `sudo certbot certificates` and `sudo certbot renew --dry-run
 
 ## Open items
 
-- **Uptime alerts (not set up yet):** add a free external check that opens
-  `https://acisi.co.ke/healthz` every few minutes and emails or texts you if it
-  fails (e.g. UptimeRobot or Better Stack). It only ever sees `{"status":"ok"}`,
-  never patient data. Add one before real clinics depend on ACISI.
+- **Uptime alerts (G6):** built: "Uptime alert (Angani)" above. Open until
+  it is installed on Angani and the stop/start test (step 4) is done.
 - **USSD:** the Africa's Talking simulator test failed after the move
   ("network is experiencing technical problems"). The callback is
   `https://acisi.co.ke/api/ussd`. Fix before USSD goes live (Dec 2026 / early 2027).

@@ -19,6 +19,7 @@ import { qmsPublicRouter } from './qms/publicRouter';
 import { fhirRouter } from './fhir/router';
 import { FHIR_BASE_PATH } from './fhir/mappers';
 import { requestLogger } from './middleware/requestLogger';
+import { checkReadiness } from './health/readiness';
 import { errorHandler } from './middleware/errorHandler';
 import { logger } from './utils/logger';
 import { env } from './config/env';
@@ -43,6 +44,12 @@ export function createApp(): Express {
 
   app.get('/healthz', (_req, res) => {
     res.status(200).json({ status: 'ok' });
+  });
+  // Deep check for the uptime monitor: database, Redis and the queue job (src/health/readiness.ts).
+  app.get('/readyz', async (_req, res) => {
+    const r = await checkReadiness();
+    res.set('Cache-Control', 'no-store');
+    res.status(r.ok ? 200 : 503).json({ status: r.ok ? 'ok' : 'unavailable', checks: r.checks });
   });
 
   // Off unless USSD_ENABLED=true (see env.ts): with it off, Africa's
