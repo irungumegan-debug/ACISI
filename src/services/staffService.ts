@@ -280,6 +280,8 @@ export interface ClinicStaffListItem {
   isActive: boolean;
   /** True once they have set up an authenticator app for multi-factor login. */
   authenticatorSetUp: boolean;
+  /** Has signed in with their work account (single sign-on) at least once. */
+  ssoLinked: boolean;
   /** null for non-doctor roles — presence is a doctor-only concept. */
   presence: DoctorPresenceStatus | null;
 }
@@ -305,6 +307,7 @@ export async function listClinicStaff(clinicId: string): Promise<ClinicStaffList
     departments: s.departments.map((d) => d.department),
     isActive: s.isActive,
     authenticatorSetUp: Boolean(s.totpEnabledAt),
+    ssoLinked: Boolean(s.ssoSubject),
     presence: s.role === 'DOCTOR' ? getDoctorPresenceStatus(s) : null,
   }));
 }

@@ -67,6 +67,8 @@ export const ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
   'qmsExternalRef',
   // qms_webhooks: the secret that signs deliveries to the hospital's system
   'signingSecret',
+  // clinic_sso: the single sign-on app's client secret
+  'ssoClientSecret',
 ]);
 
 let cachedKey: Buffer | null | undefined;

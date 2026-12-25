@@ -885,6 +885,56 @@ back on.
 at once; or set `QMS_API_ENABLED=false` and restart to stop the API and
 all webhooks for every clinic.
 
+## Single sign-on (Microsoft 365 and Google Workspace)
+
+Lets a hospital's staff sign in with their own work accounts (OpenID
+Connect). The staff ID and PIN login always keeps working. ACISI keeps
+the role: the hospital's directory only says who the person is. Admins
+and doctors still enter their ACISI authenticator code. **Off** until
+`SSO_ENABLED=true` on the server and the clinic admin fills in Settings →
+Single sign-on.
+
+**Deploy** (migration `20261226100000_staff_sso` runs on start; additive:
+`staff.ssoSubject` and table `clinic_sso`, client secret encrypted; undo
+only with the release: `prisma/rollback/20261226100000_staff_sso.down.sql`):
+
+1. Backup first, then "Updating the app".
+2. When a hospital wants it:
+   ```
+   sudo sed -i '/^SSO_ENABLED=/d' /etc/acisi/acisi.env && echo 'SSO_ENABLED=true' | sudo tee -a /etc/acisi/acisi.env >/dev/null
+   sudo systemctl restart acisi
+   ```
+   `SSO_REDIRECT_BASE` defaults to `https://acisi.co.ke`; leave it.
+3. The hospital's IT team registers ACISI as a web app:
+   - **Microsoft:** Entra admin centre → App registrations → New
+     registration, "Accounts in this organizational directory only",
+     redirect (Web) `https://acisi.co.ke/api/staff/auth/sso/callback`;
+     then Certificates & secrets → New client secret. They give the
+     clinic admin the Directory (tenant) ID, Application (client) ID
+     and the secret value.
+   - **Google:** Google Cloud console (a project of their Workspace) →
+     OAuth consent screen "Internal" → Credentials → OAuth client ID, Web
+     application, same redirect address. They give the Client ID and
+     secret.
+4. The clinic admin: Settings → Single sign-on → fill in, email domain
+   (e.g. `strathmore.edu`), tick "Switch on", Save. Then Settings → Staff
+   & doctors → **Add work email** for each person (the first sign-in
+   matches on it; after that ACISI knows the account by its ID).
+5. Test: log out, "Sign in with your work account", type the work email,
+   sign in at Microsoft/Google, land on the console. An admin is asked
+   for the authenticator code.
+
+Refused sign-ins are in the audit trail as `STAFF_SSO_REFUSED` with a
+reason code (never the email). If the login page says "isn't linked",
+the admin adds or corrects that person's work email. **Client secrets
+expire** (Microsoft: at most 24 months): put the expiry date in the
+calendar; the admin pastes the new one in Settings → Single sign-on.
+Deactivating someone in ACISI stops their sign-in at once, whatever their
+work account says.
+
+**Switch off:** the admin unticks "Switch on" (that clinic), or
+`SSO_ENABLED=false` and restart (everyone back to staff ID and PIN).
+
 ## Load test (ACISI QMS)
 
 `npm run loadtest:qms` (script `scripts/loadtest/qmsLoadTest.ts`) plays a

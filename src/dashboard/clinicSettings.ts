@@ -19,6 +19,7 @@ import { MAX_AMOUNT_KES } from '../services/billingMath';
 import { clinicStkConfigured } from '../mpesa/clinicStk';
 import { env } from '../config/env';
 import { resetAuthenticator } from '../services/staffMfaService';
+import { getSsoSettings, saveSsoSettings, SsoError } from './sso/ssoService';
 import { surveillanceEmailAvailable, validSurveillanceEmail } from '../services/surveillanceEmailService';
 import {
   InvalidPinFormatError,
@@ -401,4 +402,58 @@ clinicSettingsRouter.put('/surveillance-email', async (req, res) => {
     entityId: clinicId,
   });
   res.json({ email, emailAvailable: surveillanceEmailAvailable() });
+});
+
+/* ------------------------------------------- single sign-on (src/dashboard/sso/) */
+
+clinicSettingsRouter.get('/sso', async (req, res) => {
+  const { clinicId } = (req as AuthenticatedRequest).dashboardSession;
+  res.json(await getSsoSettings(clinicId));
+});
+
+const ssoSettingsSchema = z.object({
+  provider: z.enum(['MICROSOFT', 'GOOGLE']),
+  tenantId: z.string().trim().max(60).optional().nullable(),
+  clientId: z.string().trim().min(1).max(200),
+  clientSecret: z.string().max(500).optional().nullable(),
+  emailDomain: z.string().trim().min(3).max(253),
+  enabled: z.boolean(),
+});
+
+clinicSettingsRouter.put('/sso', async (req, res) => {
+  const { clinicId, staffId } = (req as AuthenticatedRequest).dashboardSession;
+  if (!env.SSO_ENABLED) return void res.status(409).json({ error: 'Single sign-on is switched off on ACISI’s server. Ask ACISI to switch it on.' });
+  const parsed = ssoSettingsSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: 'Fill in every field' });
+  try {
+    res.json(await saveSsoSettings(clinicId, staffId, parsed.data));
+  } catch (err) {
+    if (err instanceof SsoError) return void res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+});
+
+const staffEmailSchema = z.object({ email: z.string().trim().max(254).email('Enter a valid email address').or(z.literal('')).nullable() });
+
+/** A staff member's work email (contact, and the first single sign-on match). Changing it unlinks their work account. */
+clinicSettingsRouter.put('/staff/:id/email', async (req, res) => {
+  const { clinicId, staffId } = (req as unknown as AuthenticatedRequest).dashboardSession;
+  const parsed = staffEmailSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Enter a valid email address' });
+  const target = await prisma.staff.findFirst({ where: { id: req.params.id, clinicId } });
+  if (!target) return void res.status(404).json({ error: 'Staff member not found' });
+  const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
+  const changed = (target.email ?? null)?.toLowerCase() !== email;
+  await prisma.staff.update({ where: { id: target.id }, data: { email, ...(changed ? { ssoSubject: null } : {}) } });
+  await recordAuditEvent({
+    actorType: 'STAFF',
+    actorId: staffId,
+    staffId,
+    clinicId,
+    action: 'STAFF_EMAIL_CHANGED',
+    entityType: 'Staff',
+    entityId: target.id,
+    metadata: { removed: !email, ssoUnlinked: changed && Boolean(target.ssoSubject) },
+  });
+  res.json({ email, ssoLinked: changed ? false : Boolean(target.ssoSubject) });
 });

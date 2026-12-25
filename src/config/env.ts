@@ -45,6 +45,15 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // Single sign-on for staff with a hospital's Microsoft 365 or Google Workspace
+  // accounts (src/dashboard/sso/): off unless exactly "true"; each clinic's
+  // admin then fills in Settings → Single sign-on. The PIN login always stays.
+  SSO_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Where the providers send people back; the app registration must list <this>/api/staff/auth/sso/callback. */
+  SSO_REDIRECT_BASE: z.string().url().default('https://acisi.co.ke'),
 
   MPESA_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   MPESA_CONSUMER_KEY: z.string().min(1, 'MPESA_CONSUMER_KEY is required'),

@@ -322,8 +322,13 @@ model Staff {
   /// E.164 phone number, e.g. "+2547XXXXXXXX". Contact/SMS purposes only —
   /// never used to authenticate.
   phoneNumber           String                 @unique
-  /// Optional work email. Contact only; never used to log in.
+  /// Optional work email. Contact, and (when the clinic uses single sign-on)
+  /// the address matched the first time this person signs in with their work
+  /// account; the PIN login stays as it is.
   email                 String?
+  /// The work account this person signed in with (single sign-on): issuer and
+  /// the account's unchanging ID ("<iss>|<sub>"), set at their first sign-in.
+  ssoSubject            String?                @unique
   name                  String
   /// bcrypt hash of a staff-chosen numeric PIN. Never store or log the raw PIN.
   pinHash               String
@@ -1953,4 +1958,28 @@ model QmsWebhook {
 
   @@index([clinicId])
   @@map("qms_webhooks")
+}
+
+/// Single sign-on for a clinic's staff (src/dashboard/sso/): Microsoft 365 /
+/// Entra ID or Google Workspace, by OpenID Connect. Off until the clinic
+/// admin fills it in and switches it on, and only while SSO_ENABLED=true.
+model ClinicSso {
+  id               String   @id @default(cuid())
+  clinicId         String   @unique
+  /// MICROSOFT or GOOGLE.
+  provider         String
+  /// Microsoft only: the hospital's Entra ID tenant (directory) ID.
+  tenantId         String?
+  clientId         String
+  /// The app registration's client secret, AES-256-GCM encrypted.
+  ssoClientSecret  String
+  /// Work email domain (e.g. hospital.ac.ke): only accounts on it, and it
+  /// tells the login page which clinic a work email belongs to.
+  emailDomain      String   @unique
+  enabled          Boolean  @default(false)
+  updatedByStaffId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("clinic_sso")
 }

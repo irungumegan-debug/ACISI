@@ -3,6 +3,22 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-26: Single sign-on with Microsoft 365 and Google Workspace (off)
+
+Database: migration `20261226100000_staff_sso` (additive: `staff.ssoSubject`,
+the work account's unchanging ID; table `clinic_sso` with each clinic's
+settings, client secret encrypted; undo in
+`prisma/rollback/20261226100000_staff_sso.down.sql`). Off unless
+`SSO_ENABLED=true` on the server and the clinic admin switches it on
+(Settings → Single sign-on). Staff then type their work email, sign in at
+Microsoft or Google, and land on the console. ACISI matches them by the
+work email the admin entered (Settings → Staff & doctors → Add work email),
+then by account ID. The role always stays the one set in ACISI; admins
+and doctors still enter their authenticator code; deactivated staff can't
+sign in; the PIN login keeps working. Audit: `SSO_SETTINGS_CHANGED`,
+`STAFF_SSO_LINKED`, `STAFF_SSO_LOGIN`, `STAFF_SSO_REFUSED` (a reason code,
+never the email), `STAFF_EMAIL_CHANGED`. Runbook "Single sign-on".
+
 ## 2026-12-25: ACISI QMS: API and webhooks for hospital systems (off)
 
 Database: migration `20261225100000_qms_integration_api` (additive: an
