@@ -10,6 +10,7 @@ import { startClinicStkStatusWorker } from './jobs/workers/clinicStkStatusWorker
 import { scheduleCheckInPaymentSweep, scheduleHourlyMaintenance, scheduleQueueAlertSweep } from './jobs/queue';
 import { startQueueAlertWorker } from './jobs/workers/queueAlertWorker';
 import { startMaintenanceWorker } from './jobs/workers/maintenanceWorker';
+import { startQmsWebhookWorker } from './jobs/workers/qmsWebhookWorker';
 
 const app = createApp();
 const smsWorker = startSmsReceiptWorker();
@@ -19,6 +20,8 @@ const clinicStkStatusWorker = startClinicStkStatusWorker();
 const maintenanceWorker = startMaintenanceWorker();
 const queueAlertWorker = startQueueAlertWorker();
 const hieShrWorker = startHieShrWorker();
+// Hospitals' own systems (ACISI QMS API): only when the API is switched on.
+const qmsWebhookWorker = env.QMS_API_ENABLED ? startQmsWebhookWorker() : null;
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'ACISI server listening');
@@ -33,7 +36,7 @@ void ensureOwnerFromEnv({ email: env.OWNER_EMAIL, name: env.OWNER_NAME, password
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Shutting down');
   server.close();
-  await Promise.all([smsWorker.close(), stkStatusWorker.close(), visitSummaryEmailWorker.close(), clinicStkStatusWorker.close(), maintenanceWorker.close(), queueAlertWorker.close(), hieShrWorker.close()]);
+  await Promise.all([smsWorker.close(), stkStatusWorker.close(), visitSummaryEmailWorker.close(), clinicStkStatusWorker.close(), maintenanceWorker.close(), queueAlertWorker.close(), hieShrWorker.close(), qmsWebhookWorker?.close()]);
   process.exit(0);
 }
 

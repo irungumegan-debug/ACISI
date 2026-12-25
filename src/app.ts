@@ -16,6 +16,7 @@ import { portalRouter } from './portal/router';
 import { clinicsRouter } from './clinics/router';
 import { ownerRouter } from './owner/router';
 import { qmsPublicRouter } from './qms/publicRouter';
+import { qmsApiRouter } from './qms/integration/apiRouter';
 import { fhirRouter } from './fhir/router';
 import { FHIR_BASE_PATH } from './fhir/mappers';
 import { requestLogger } from './middleware/requestLogger';
@@ -63,6 +64,8 @@ export function createApp(): Express {
   app.use('/api/clinics', clinicsRouter);
   app.use('/api/owner', ownerRouter);
   // ACISI QMS public pages' API: a patient's live ticket, feedback, QR join.
+  // ACISI QMS API for a hospital's own system: off (404) unless QMS_API_ENABLED=true.
+  if (env.QMS_API_ENABLED) app.use('/api/qms/v1', qmsApiRouter);
   app.use('/api/qms', qmsPublicRouter);
   // HL7 FHIR R4 (Kenya HIE readiness): /fhir/r4/metadata, /fhir/r4/Patient/:id/$everything
   app.use(FHIR_BASE_PATH, fhirRouter);

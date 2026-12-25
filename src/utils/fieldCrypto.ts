@@ -63,6 +63,10 @@ export const ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
   // qms_feedback: the patient's optional comment
   'qmsComment',
   'qmsMoreComment',
+  // qms_tickets: the hospital's own reference sent through the QMS API (deleted at day's end)
+  'qmsExternalRef',
+  // qms_webhooks: the secret that signs deliveries to the hospital's system
+  'signingSecret',
 ]);
 
 let cachedKey: Buffer | null | undefined;

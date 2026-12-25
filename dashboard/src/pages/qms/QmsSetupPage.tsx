@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
   ArrowDown,
+  Cable,
   ArrowUp,
   Copy,
   House,
@@ -11,7 +12,7 @@ import {
   QrCode,
   Route,
 } from 'lucide-react';
-import { qmsApi, QmsRemoteSettings, QmsScreenSettings, QmsScreenVoice, QmsServicePoint } from '../../lib/api';
+import { qmsApi, QmsIntegration, QmsRemoteSettings, QmsScreenSettings, QmsScreenVoice, QmsServicePoint } from '../../lib/api';
 import { Badge, btn, Card, field, PageHeader, SkeletonList } from '../../components/ui';
 import { errorText, Notice } from './qmsShared';
 
@@ -142,6 +143,7 @@ export function QmsSetupPage() {
           <PosterCard />
           <ScreenCard />
           <RemoteCard />
+          <IntegrationCard />
           {roomTypes.length > 0 && (
             <Card title="Feedback questions by room type" icon={MessageSquareText}>
               <p className="mb-3 text-sm text-ink-500">
@@ -495,6 +497,197 @@ function RemoteCard() {
             </div>
           )}
         </form>
+      )}
+    </Card>
+  );
+}
+
+const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
+
+/** One secret shown once, with a copy button (an API key or a webhook signing secret). */
+function SecretOnce({ label, value, onDone }: { label: string; value: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+      <p className="font-semibold text-navy-900">{label}</p>
+      <p className="mt-1 text-ink-500">Copy it now and give it to your IT team. ACISI shows it only this once.</p>
+      <p className="mt-2 break-all rounded bg-white px-2 py-1 font-mono text-navy-900">{value}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={btn.secondary}
+          onClick={() =>
+            void navigator.clipboard.writeText(value).then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2000);
+            })
+          }
+        >
+          <Copy size={16} aria-hidden /> {copied ? 'Copied' : 'Copy'}
+        </button>
+        <button type="button" className={btn.secondary} onClick={onDone}>
+          I have saved it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Queue setup → Connect your hospital system: API keys and webhook addresses (src/qms/integration/). */
+function IntegrationCard() {
+  const [data, setData] = useState<QmsIntegration | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [keyName, setKeyName] = useState('Hospital system');
+  const [hookUrl, setHookUrl] = useState('');
+  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    qmsApi
+      .integration()
+      .then(setData)
+      .catch((err) => setError(errorText(err)));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function run(task: () => Promise<void>): void {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    task()
+      .then(load)
+      .catch((err) => setError(errorText(err)))
+      .finally(() => setBusy(false));
+  }
+
+  function addKey(e: FormEvent): void {
+    e.preventDefault();
+    run(async () => {
+      const k = await qmsApi.createApiKey(keyName);
+      setSecret({ label: `API key "${k.name}"`, value: k.key });
+    });
+  }
+
+  function addHook(e: FormEvent): void {
+    e.preventDefault();
+    run(async () => {
+      const h = await qmsApi.createWebhook(hookUrl);
+      setHookUrl('');
+      setSecret({ label: `Signing secret for ${h.url}`, value: h.signingSecret });
+    });
+  }
+
+  const keys = data?.keys.filter((k) => !k.revokedAt) ?? [];
+  return (
+    <Card title="Connect your hospital system" icon={Cable}>
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
+      <p className="text-sm text-ink-500">
+        For your IT team, if your own system should take tickets or hear when numbers are called. It sees ticket
+        numbers, lines and status only, never phone numbers. Most clinics don&apos;t need this.
+      </p>
+      {data && !data.enabled ? (
+        <p className="mt-3 text-sm text-ink-500">Switched off on ACISI&apos;s server. Ask ACISI if your IT team needs it.</p>
+      ) : data ? (
+        <>
+          <p className="mt-3 text-sm">
+            Address for your system: <span className="font-mono text-navy-900">{data.baseUrl}</span>
+          </p>
+          {secret && <SecretOnce label={secret.label} value={secret.value} onDone={() => setSecret(null)} />}
+
+          <h3 className="mt-4 text-sm font-semibold text-navy-900">Keys</h3>
+          {keys.length === 0 ? (
+            <p className="text-sm text-ink-500">No keys yet.</p>
+          ) : (
+            <ul className="mt-1 space-y-2 text-sm">
+              {keys.map((k) => (
+                <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                  <span>
+                    <span className="font-semibold">{k.name}</span> <span className="font-mono text-ink-500">{k.prefix}…</span>
+                    <span className="block text-xs text-ink-500">Last used: {shortDate(k.lastUsedAt)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={btn.secondary}
+                    disabled={busy}
+                    onClick={() => {
+                      if (!confirm(`Remove the key "${k.name}"? Your system stops working with it at once.`)) return;
+                      run(() => qmsApi.revokeApiKey(k.id).then(() => setNotice('Key removed.')));
+                    }}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {keys.length < data.maxKeys && (
+            <form onSubmit={addKey} className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1">
+                <span className={field.label}>Name of the new key</span>
+                <input className={field.input} value={keyName} maxLength={60} onChange={(e) => setKeyName(e.target.value)} />
+              </label>
+              <button type="submit" className={btn.primary} disabled={busy || !keyName.trim()}>
+                <Plus size={16} aria-hidden /> Make key
+              </button>
+            </form>
+          )}
+
+          <h3 className="mt-5 text-sm font-semibold text-navy-900">Send ticket events to</h3>
+          {data.webhooks.length === 0 ? (
+            <p className="text-sm text-ink-500">No address yet.</p>
+          ) : (
+            <ul className="mt-1 space-y-2 text-sm">
+              {data.webhooks.map((h) => (
+                <li key={h.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                  <p className="break-all font-mono text-navy-900">{h.url}</p>
+                  <p className="text-xs text-ink-500">
+                    {h.isActive ? <Badge tone="success">On</Badge> : <Badge tone="danger">Off</Badge>} Last try: {shortDate(h.lastAttemptAt)}
+                    {h.lastResult ? ` (${h.lastResult})` : ''}
+                    {h.failuresInRow > 0 ? `, ${h.failuresInRow} failed in a row` : ''}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={btn.secondary}
+                      disabled={busy}
+                      onClick={() => run(() => qmsApi.testWebhook(h.id).then((r) => (r.ok ? setNotice(`Test sent: your system answered ${r.result}.`) : setError(`Test failed: ${r.result}.`))))}
+                    >
+                      Send test
+                    </button>
+                    <button
+                      type="button"
+                      className={btn.secondary}
+                      disabled={busy}
+                      onClick={() => {
+                        if (!confirm('Stop sending ticket events to this address?')) return;
+                        run(() => qmsApi.deleteWebhook(h.id).then(() => setNotice('Address removed.')));
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.webhooks.length < data.maxWebhooks && (
+            <form onSubmit={addHook} className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1">
+                <span className={field.label}>Your system&apos;s address (https://…)</span>
+                <input className={field.input} value={hookUrl} maxLength={500} placeholder="https://" onChange={(e) => setHookUrl(e.target.value)} />
+              </label>
+              <button type="submit" className={btn.primary} disabled={busy || !hookUrl.trim()}>
+                <Plus size={16} aria-hidden /> Add address
+              </button>
+            </form>
+          )}
+          <p className="mt-3 text-xs text-ink-500">Your IT team&apos;s guide: ask ACISI for the &quot;ACISI QMS API&quot; document.</p>
+        </>
+      ) : (
+        <SkeletonList rows={2} />
       )}
     </Card>
   );

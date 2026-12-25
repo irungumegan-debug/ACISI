@@ -28,6 +28,7 @@
     "create-owner": "ts-node scripts/createOwner.ts",
     "redact-payment-phones": "ts-node scripts/redactPaymentPhones.ts",
     "demo:seed-avyora": "ts-node scripts/seedAvyoraDemo.ts",
+    "loadtest:qms": "ts-node --transpile-only scripts/loadtest/qmsLoadTest.ts",
     "verify-audit-log": "ts-node --transpile-only scripts/verifyAuditLog.ts",
     "encrypt-existing-data": "ts-node --transpile-only scripts/encryptExistingData.ts"
   },

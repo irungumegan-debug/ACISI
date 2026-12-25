@@ -38,6 +38,13 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // ACISI QMS integration API for a hospital's own system (src/qms/integration/):
+  // /api/qms/v1 answers 404, and no webhook is sent, unless this is exactly "true".
+  // Each hospital also needs a key its admin makes in Queue setup.
+  QMS_API_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 
   MPESA_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   MPESA_CONSUMER_KEY: z.string().min(1, 'MPESA_CONSUMER_KEY is required'),

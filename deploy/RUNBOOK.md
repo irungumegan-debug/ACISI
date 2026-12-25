@@ -846,6 +846,65 @@ poster with the same phone: the next Call next calls it.
 **Switch off:** owner site → the clinic → Make full clinic, then Switch off. Undo the database change only if the
 release itself is rolled back: `prisma/rollback/20261204100000_qms.down.sql`.
 
+## ACISI QMS: connecting a hospital system (API and webhooks)
+
+For a hospital whose own records system should make queue tickets and
+hear about calls (first: Strathmore). Guide for their IT team:
+`docs/QMS-API.md` (send them that file). **Off** on the server until
+`QMS_API_ENABLED=true`; then each clinic's admin makes its own keys.
+
+**Deploy** (migration `20261225100000_qms_integration_api` runs on start;
+additive: one encrypted column `qmsExternalRef` on `qms_tickets`, tables
+`qms_api_keys` and `qms_webhooks`; undo only with the release:
+`prisma/rollback/20261225100000_qms_integration_api.down.sql`):
+
+1. Backup first, then "Updating the app".
+2. Only when a hospital is ready to connect, switch it on:
+   ```
+   sudo sed -i '/^QMS_API_ENABLED=/d' /etc/acisi/acisi.env && echo 'QMS_API_ENABLED=true' | sudo tee -a /etc/acisi/acisi.env >/dev/null
+   sudo systemctl restart acisi
+   ```
+3. Check: `curl -s https://acisi.co.ke/api/qms/v1/queue; echo` prints
+   `{"error":"..."}` with a 401 (the API answers and wants a key). While
+   the switch is off it is a 404 page.
+4. The hospital's admin: Queue setup → **Connect your hospital system** →
+   "Make a key" (shown once: hand it to IT through a password manager or
+   in person, never by SMS, WhatsApp or email in plain text), and "Add an
+   address" for webhooks (https only, the hospital's own server), then
+   "Send a test".
+
+What it holds: API keys only as a hash; the webhook signing secret and
+the hospital's visit reference (`externalRef`) encrypted; the reference is
+cleared the day after with the phone numbers. Webhooks carry ticket
+numbers, rooms and times, never phone numbers. Every key and address
+change is in the audit trail. An address that fails 100 times in a row is
+switched off (audit `QMS_WEBHOOK_DISABLED`); "Send a test" switches it
+back on.
+
+**Switch off:** remove a key (Queue setup → Remove) to cut one system off
+at once; or set `QMS_API_ENABLED=false` and restart to stop the API and
+all webhooks for every clinic.
+
+## Load test (ACISI QMS)
+
+`npm run loadtest:qms` (script `scripts/loadtest/qmsLoadTest.ts`) plays a
+busy queue against a running ACISI: staff desks calling and finishing,
+the board, the alerts page, TVs and patients' ticket pages, all polling
+as the real pages do. **Never against acisi.co.ke**: it refuses any
+address but this computer unless given `--allow-remote`, and the seed
+writes to whatever database `DATABASE_URL` points at. Use a copy.
+
+```
+npm run loadtest:qms -- seed
+npm run loadtest:qms -- run --base-url http://localhost:3000 --minutes 10 --waiting 150 --arrivals-per-hour 300 --service-seconds 90 --tvs 4 --pid <app pid>
+npm run loadtest:qms -- cleanup
+```
+
+It prints, per kind of request, how many, the 50/95/99th percentile
+times and errors, and the app's peak memory and CPU (`--pid`). Results
+of the 25 Dec 2026 run and what they do and don't show:
+`docs/testing/qms-load-test-2026-12-25.md`.
+
 ## Switching ACISI's M-Pesa to production (Buy Goods till)
 
 Do this only after the release that adds `MPESA_TILL_NUMBER` is deployed.

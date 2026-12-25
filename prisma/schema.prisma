@@ -1793,6 +1793,10 @@ model QmsTicket {
   /// given afterwards can't be traced to the patient. No foreign key on
   /// purpose: the queue never reaches into the record.
   encounterId          String?         @unique
+  /// The hospital's own reference for this ticket, sent through the QMS API
+  /// (src/qms/integration/), AES-256-GCM encrypted; deleted at the end of
+  /// the day with the phone number. Null for tickets made in ACISI.
+  qmsExternalRef       String?
 
   steps    QmsTicketStep[]
   feedback QmsFeedback?
@@ -1908,4 +1912,45 @@ model QmsAlert {
 
   @@index([clinicId, resolvedAt])
   @@map("qms_alerts")
+}
+
+/// A key a hospital's own system uses to call the ACISI QMS API
+/// (src/qms/integration/). Only a SHA-256 hash of the secret is kept; the
+/// secret is shown once, when the clinic admin makes the key.
+model QmsApiKey {
+  id               String    @id @default(cuid())
+  clinicId         String
+  name             String
+  /// The first characters of the key ("acisi_qms_ab12cd"), to tell keys apart.
+  prefix           String
+  keyHash          String    @unique
+  createdByStaffId String
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+
+  @@index([clinicId])
+  @@map("qms_api_keys")
+}
+
+/// A hospital system address that gets signed ticket events (created,
+/// called, moved, done...). Ticket number, line and status only: never a
+/// phone number.
+model QmsWebhook {
+  id               String    @id @default(cuid())
+  clinicId         String
+  url              String
+  /// HMAC-SHA256 signing secret, AES-256-GCM encrypted.
+  signingSecret    String
+  isActive         Boolean   @default(true)
+  createdByStaffId String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  lastAttemptAt    DateTime?
+  /// "200", "timeout", "refused: private address"... (no response body kept).
+  lastResult       String?
+  failuresInRow    Int       @default(0)
+
+  @@index([clinicId])
+  @@map("qms_webhooks")
 }

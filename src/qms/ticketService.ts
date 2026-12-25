@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Prisma, QmsTicket } from '@prisma/client';
 import { prisma } from '../db/prisma';
+import { emitTicketEvent } from './integration/webhooks';
 import { recordAuditEvent } from '../services/auditService';
 import { sendSms } from '../services/smsService';
 import { kenyaToday } from '../utils/kenyaTime';
@@ -114,8 +115,11 @@ export interface CreateTicketInput {
   servicePointId?: string;
   phone?: string | null;
   priority?: boolean;
-  source: 'DESK' | 'QR' | 'REMOTE';
+  source: 'DESK' | 'QR' | 'REMOTE' | 'API';
   staffId?: string;
+  /** API only: the key the hospital's system used, and its own reference for the ticket. */
+  apiKeyId?: string;
+  externalRef?: string | null;
   /** REMOTE only: the patient's travel time (minutes). */
   travelMinutes?: number;
   /** ACISI clinics: the visit this ticket follows (src/qms/visitTicket.ts). */
@@ -163,6 +167,7 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
             servicePointId: point.id,
             createdByStaffId: input.staffId ?? null,
             encounterId: input.encounterId ?? null,
+            qmsExternalRef: input.externalRef ?? null,
           },
         });
         await tx.qmsTicketStep.create({ data: { ticketId: created.id, clinicId: input.clinicId, servicePointId: point.id, joinedAt: created.joinedLineAt } });
@@ -208,8 +213,9 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
     action: 'QMS_TICKET_CREATED',
     entityType: 'QmsTicket',
     entityId: ticket.id,
-    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority, ...(ticket.travelMinutes != null ? { travelMinutes: ticket.travelMinutes } : {}) },
+    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority, ...(ticket.travelMinutes != null ? { travelMinutes: ticket.travelMinutes } : {}), ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}) },
   });
+  emitTicketEvent('QMS_TICKET_CREATED', ticket.id, input.clinicId);
 
   return { id: ticket.id, number: ticket.number, label: ticketLabel(ticket.number), publicCode: ticket.publicCode, servicePointName: point.name, peopleAhead: ahead, smsSent };
 }
@@ -256,6 +262,8 @@ async function openStep(ticketId: string) {
 
 async function audit(staffId: string, clinicId: string, action: string, ticket: QmsTicket, metadata: Record<string, unknown> = {}) {
   await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action, entityType: 'QmsTicket', entityId: ticket.id, metadata: { number: ticket.number, ...metadata } });
+  // The hospital's own system, when it has a webhook (src/qms/integration/): queued, never waits.
+  emitTicketEvent(action, ticket.id, clinicId);
 }
 
 /** The ticket this staff member has called and not finished, if any. */
@@ -532,6 +540,7 @@ async function auditAs(
     entityId: ticket.id,
     metadata: { number: ticket.number, ...metadata },
   });
+  emitTicketEvent(action, ticket.id, ticket.clinicId);
 }
 
 /**

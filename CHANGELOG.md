@@ -3,6 +3,31 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-25: ACISI QMS: API and webhooks for hospital systems (off)
+
+Database: migration `20261225100000_qms_integration_api` (additive: an
+encrypted `qmsExternalRef` on `qms_tickets`, cleared the next day with the
+phone numbers; tables `qms_api_keys` (keys stored only as a hash) and
+`qms_webhooks` (signing secret encrypted); undo in
+`prisma/rollback/20261225100000_qms_integration_api.down.sql`). Off unless
+`QMS_API_ENABLED=true`. A hospital's own system can then make tickets, read
+them and the queue, and cancel them (`/api/qms/v1`, a key per system, 600
+calls a minute), and receive signed webhooks when a ticket is called, moved
+or finished. Webhooks never carry phone numbers. Clinic admins make and
+remove keys and addresses in Queue setup → Connect your hospital system;
+each change is in the audit trail. Guide for IT teams: `docs/QMS-API.md`.
+Also a load-test script for the queue (`npm run loadtest:qms`, runbook
+"Load test (ACISI QMS)") and its first results
+(`docs/testing/qms-load-test-2026-12-25.md`).
+
+## 2026-12-24: Uptime alert and deep health check (G6)
+
+No database change. `GET /readyz` checks the database, Redis and the queue
+jobs (503 if one fails; no data in the answer). A small monitor on the
+Angani server checks it every minute and sends an SMS to the owner after 3
+failures in a row, and again when it is back; it keeps a monthly uptime
+record. Install: runbook "Uptime alert (Angani)".
+
 ## 2026-12-21: ACISI QMS: new waiting-room screen look, English only
 
 No database change. The screen is redesigned for TVs: "Now serving" with

@@ -33,6 +33,9 @@ import { newJoinCode } from './joinCode';
 import { newScreenCode, QMS_SCREEN_VOICE, QMS_SCREEN_VOICE_LABEL, screenVoice } from './screenService';
 import { HHMM, kenyaClock, newRemoteCode } from './remoteService';
 import { QMS_REMOTE_GRACE_MINUTES } from './constants';
+import { env } from '../config/env';
+import { createApiKey, listApiKeys, QMS_API_MAX_KEYS, revokeApiKey } from './integration/apiKeys';
+import { createWebhook, deleteWebhook, listWebhooks, QMS_WEBHOOK_EVENTS, QMS_WEBHOOK_MAX, testWebhook, WebhookError } from './integration/webhooks';
 
 /**
  * Console API for ACISI QMS: /api/staff/qms. Only for clinics whose queue
@@ -624,4 +627,85 @@ qmsStaffRouter.get('/room-insight', async (req, res) => {
       findings: p.findings,
     },
   });
+});
+
+/* ------------------------------------------- connect the hospital's system */
+
+/** Keys for the hospital's own system and the addresses that get ticket events (src/qms/integration/). */
+qmsStaffRouter.get('/integration', requireAdmin, async (req, res) => {
+  const { clinicId } = session(req);
+  res.json({
+    enabled: env.QMS_API_ENABLED,
+    baseUrl: `https://${QMS_LINK_HOST}/api/qms/v1`,
+    keys: await listApiKeys(clinicId),
+    webhooks: await listWebhooks(clinicId),
+    maxKeys: QMS_API_MAX_KEYS,
+    maxWebhooks: QMS_WEBHOOK_MAX,
+    events: QMS_WEBHOOK_EVENTS,
+  });
+});
+
+function integrationFail(res: Response, err: unknown): void {
+  if (err instanceof WebhookError) return void res.status(err.status).json({ error: err.message });
+  fail(res, err);
+}
+
+function requireApiOn(_req: Request, res: Response, next: NextFunction): void {
+  if (!env.QMS_API_ENABLED) return void res.status(409).json({ error: 'Connecting a hospital system is switched off on this server. Ask ACISI to switch it on.' });
+  next();
+}
+
+const keyNameSchema = z.object({ name: z.string().trim().min(1, 'Give the key a name (for example "Hospital system")').max(60) });
+
+qmsStaffRouter.post('/integration/keys', requireAdmin, requireApiOn, async (req, res) => {
+  const parsed = keyNameSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Check the name' });
+  const { clinicId, staffId } = session(req);
+  try {
+    res.status(201).json(await createApiKey({ clinicId, staffId, name: parsed.data.name }));
+  } catch (err) {
+    integrationFail(res, err);
+  }
+});
+
+qmsStaffRouter.post('/integration/keys/:id/revoke', requireAdmin, async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  try {
+    await revokeApiKey({ clinicId, staffId, keyId: req.params.id! });
+    res.json({ ok: true });
+  } catch (err) {
+    integrationFail(res, err);
+  }
+});
+
+const webhookSchema = z.object({ url: z.string().trim().min(1, 'Enter the address').max(500) });
+
+qmsStaffRouter.post('/integration/webhooks', requireAdmin, requireApiOn, async (req, res) => {
+  const parsed = webhookSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Check the address' });
+  const { clinicId, staffId } = session(req);
+  try {
+    res.status(201).json(await createWebhook({ clinicId, staffId, url: parsed.data.url }));
+  } catch (err) {
+    integrationFail(res, err);
+  }
+});
+
+qmsStaffRouter.post('/integration/webhooks/:id/test', requireAdmin, requireApiOn, async (req, res) => {
+  const { clinicId } = session(req);
+  try {
+    res.json(await testWebhook({ clinicId, webhookId: req.params.id! }));
+  } catch (err) {
+    integrationFail(res, err);
+  }
+});
+
+qmsStaffRouter.delete('/integration/webhooks/:id', requireAdmin, async (req, res) => {
+  const { clinicId, staffId } = session(req);
+  try {
+    await deleteWebhook({ clinicId, staffId, webhookId: req.params.id! });
+    res.json({ ok: true });
+  } catch (err) {
+    integrationFail(res, err);
+  }
 });

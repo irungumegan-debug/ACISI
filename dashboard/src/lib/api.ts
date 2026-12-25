@@ -47,6 +47,7 @@ export interface ClinicStaffListItem {
   presence: DoctorPresenceStatus | null;
 }
 
+
 export interface PatientListItem {
   id: string;
   firstName: string;
@@ -1250,6 +1251,36 @@ export interface QmsRemoteSettings {
   nowKenya: string;
 }
 
+export interface QmsApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface QmsWebhook {
+  id: string;
+  url: string;
+  isActive: boolean;
+  createdAt: string;
+  lastAttemptAt: string | null;
+  lastResult: string | null;
+  failuresInRow: number;
+}
+
+/** Queue setup → Connect your hospital system (ACISI QMS API). */
+export interface QmsIntegration {
+  enabled: boolean;
+  baseUrl: string;
+  keys: QmsApiKey[];
+  webhooks: QmsWebhook[];
+  maxKeys: number;
+  maxWebhooks: number;
+  events: string[];
+}
+
 export type QmsFinishAction = 'NEXT' | 'SEND' | 'END';
 export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel' | 'arrived';
 
@@ -1277,6 +1308,24 @@ export const qmsApi = {
   },
   saveScreenVoice(voice: QmsScreenVoice) {
     return request<QmsScreenSettings>('/qms/screen/voice', { method: 'PUT', body: JSON.stringify({ voice }) });
+  },
+  integration() {
+    return request<QmsIntegration>('/qms/integration');
+  },
+  createApiKey(name: string) {
+    return request<QmsApiKey & { key: string }>('/qms/integration/keys', { method: 'POST', body: JSON.stringify({ name }) });
+  },
+  revokeApiKey(id: string) {
+    return request<{ ok: true }>(`/qms/integration/keys/${encodeURIComponent(id)}/revoke`, { method: 'POST' });
+  },
+  createWebhook(url: string) {
+    return request<QmsWebhook & { signingSecret: string }>('/qms/integration/webhooks', { method: 'POST', body: JSON.stringify({ url }) });
+  },
+  testWebhook(id: string) {
+    return request<{ ok: boolean; result: string }>(`/qms/integration/webhooks/${encodeURIComponent(id)}/test`, { method: 'POST' });
+  },
+  deleteWebhook(id: string) {
+    return request<{ ok: true }>(`/qms/integration/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   createTicket(input: { phone?: string | null; servicePointId?: string; priority?: boolean }) {
     return request<QmsCreatedTicket>('/qms/tickets', { method: 'POST', body: JSON.stringify(input) });
