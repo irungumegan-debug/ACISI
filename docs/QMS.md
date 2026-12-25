@@ -220,3 +220,15 @@ from home), and for a ticket from home the travel time and arrival time. Feedbac
 ratings (visit and per room), ticks, the help and recommend answers and
 the comment (encrypted), linked to the ticket and rooms, not to a person. Queue-only clinics' staff can reach only `/api/staff/(auth|legal|
 qms|clinic)`; everything else answers 403 `QMS_ONLY`.
+
+## Hospitals with their own system
+
+- **API and webhooks** (off until `QMS_API_ENABLED=true`): the hospital's
+  system makes, reads and cancels tickets and hears about calls.
+  `src/qms/integration/`, guide for IT teams `docs/QMS-API.md`.
+- **Work-account sign-in** (off until `SSO_ENABLED=true`): Microsoft 365 or
+  Google Workspace, `src/dashboard/sso/`, runbook "Single sign-on".
+- **Before a hospital goes live:** `docs/qms-hospitals/` (go-live
+  checklist, draft Data Processing Agreement and SLA, Mobile Sasa email),
+  load test results `docs/testing/qms-load-test-2026-12-25.md`, DPIA v1.9
+  section 2.8.
