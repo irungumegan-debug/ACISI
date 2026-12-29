@@ -132,7 +132,7 @@ export function DoctorQueuePage() {
     try {
       await api.doctorNotHere(encounterId);
       setCallNote(
-        'Marked not here. The front desk can bring them back to the front of the line (Queue board).',
+        'Marked not here. The front desk can bring them back into the line, after the next 2 patients (Queue board).',
       );
       await reload();
     } catch (err) {

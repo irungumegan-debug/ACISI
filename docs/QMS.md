@@ -22,7 +22,9 @@ shows calls with a chime. No speakers or kiosk needed. Setup and deploy:
    (set in Queue setup), or finishes the visit when there is none. **Send
    somewhere else** picks any line, with "Come back to me" for lab-and-
    return. Also: Call again, Not ready (back to their place), Not here
-   (no-show; the front desk can bring them back to the front).
+   (no-show; the front desk can bring them back: after the next 2
+   patients who can be called, `QMS_BRING_BACK_AFTER`; at the end of the
+   line if fewer are waiting).
 4. **Finish.** The patient gets a feedback link (same live page). Open 7
    days, once per ticket. The form asks, for **each room the patient was
    called to** (at most 6, in visit order): 1-5 stars, "What went well?"

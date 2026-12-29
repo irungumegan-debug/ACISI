@@ -3,6 +3,16 @@
 Plain-language record of what changed in ACISI, which data each change
 touches, and who can use it. Newest first.
 
+## 2026-12-29: ACISI QMS "Bring back" goes after the next 2 patients
+
+No database change. A patient marked "Not here" who turns up again the same
+day is no longer put at the front of the line: "Bring back" now places them
+after the next 2 patients in that line who can be called (patients still on
+their way from home don't count), or at the end if fewer are waiting
+(`QMS_BRING_BACK_AFTER`, owner's decision, 29 Dec 2026). A priority patient
+keeps their priority and goes after the next 2 priority patients. Their wait
+on boards and in the long-wait alert counts from when they came back.
+
 ## 2026-12-26: Single sign-on with Microsoft 365 and Google Workspace (off)
 
 Database: migration `20261226100000_staff_sso` (additive: `staff.ssoSubject`,

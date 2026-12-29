@@ -97,6 +97,8 @@ export const QMS_NEARLY_NEXT_AHEAD = 2;
 export const QMS_CALL_REMINDER_MINUTES = 5;
 /** Most call SMS for one call (first call + reminder + recalls). */
 export const QMS_MAX_CALL_SMS = 3;
+/** "Bring back": a no-show who turns up again goes after this many waiting patients (owner, 29 Dec 2026), not to the front. */
+export const QMS_BRING_BACK_AFTER = 2;
 /** Alert: patients waiting and nobody called at that service point for this long. */
 export const QMS_LINE_STUCK_MINUTES = 20;
 /** Alert: one patient waiting this long at one step. */
