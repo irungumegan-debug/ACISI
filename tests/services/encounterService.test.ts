@@ -510,6 +510,15 @@ describe('structured prescriptions and the allergy check at signing', () => {
     });
   });
 
+  it('no medicine is allowed: no prescription text, no reference, and the advice goes with the care plan', async () => {
+    await sign([]);
+    const data = mockUpdate.mock.lastCall[0].data;
+    expect(data.prescription).toBeNull();
+    expect(data.prescriptionRef).toBeUndefined();
+    expect(data.carePlan).toBe('Advice: Drink plenty of fluids');
+    expect(data.status).toBe('READY_FOR_CHECKOUT');
+  });
+
   it('a penicillin allergy blocks co-amoxiclav until the doctor gives a reason, and the PIN is not even checked', async () => {
     listAllergiesForClinic.mockResolvedValue({ allergies: [penicillin], hiddenElsewhere: false });
     mockComparePin.mockClear();

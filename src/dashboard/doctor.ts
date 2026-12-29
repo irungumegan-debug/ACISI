@@ -196,7 +196,7 @@ const consultSchema = z.object({
   diagnosisCodes: z.array(z.string().trim().min(1).max(20)).min(1).max(MAX_DIAGNOSIS_CODES),
   /** The doctor's own notes (optional now that the diagnosis is coded). */
   diagnosis: z.string().trim().max(2000).optional().default(''),
-  /** One line per medicine (DHA-coded where picked from the list). */
+  /** One line per medicine (DHA-coded where picked from the list); none when no medicine is needed. */
   prescriptionItems: prescriptionItemsSchema,
   /** General advice for the patient, printed after the medicines (optional). */
   prescriptionAdvice: z.string().trim().max(1000).nullish(),
@@ -210,7 +210,7 @@ const consultSchema = z.object({
 doctorRouter.post('/encounters/:id/consult', async (req, res) => {
   const parsed = consultSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'An ICD-11 diagnosis, at least one medicine (dose, how often, route), and your PIN are required' });
+    res.status(400).json({ error: 'An ICD-11 diagnosis and your PIN are required, and each medicine needs a dose, how often and a route' });
     return;
   }
 

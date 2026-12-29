@@ -53,11 +53,11 @@ export function isSafaricomNumber(rawInput: string): boolean {
   }
 }
 
-/** For logs: "+254712345678" -> "2547******78". Never the full number. */
+/** For logs: "+254712345678" -> "25********78" (first 2 and last 2 digits, owner 29 Dec 2026). Never the full number. */
 export function maskPhoneForLog(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length < 6) return '***';
-  return `${digits.slice(0, 4)}${'*'.repeat(digits.length - 6)}${digits.slice(-2)}`;
+  return `${digits.slice(0, 2)}${'*'.repeat(digits.length - 4)}${digits.slice(-2)}`;
 }
 
 /** Converts an E.164 number to Daraja's expected format, e.g. "254712345678". */

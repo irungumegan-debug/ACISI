@@ -80,7 +80,7 @@ it('logs the outcome with no message text, token or full phone number', async ()
   await sendSms('+254712345678', 'Your code is 987654', 'PIN_RESET_CODE');
   await sendSms('+254733123456', 'Your code is 987654', 'PIN_RESET_CODE');
   const logs = allLogs();
-  expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'PIN_RESET_CODE', provider: 'mobilesasa', phone: '2547******78' }), 'SMS sent');
+  expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'PIN_RESET_CODE', provider: 'mobilesasa', phone: '25********78' }), 'SMS sent');
   expect(logger.error).toHaveBeenCalledTimes(1);
   expect(logger.warn).toHaveBeenCalledTimes(1);
   for (const secret of ['987654', 'test-mobilesasa-token', '712345678', '733123456']) expect(logs).not.toContain(secret);
