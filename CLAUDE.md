@@ -41,6 +41,11 @@ USSD-first clinic management platform for small clinics in Kenya. See
   Consultations may be signed with no medicine (owner, 29 Dec). SMS log lines
   mask phones to first 2 + last 2 digits. SMS: Safaricom only for now; first
   thing after Strathmore pays: Airtel sender ID. Telkom not planned.
+  DHA certification is for ACISI Healthcare only, not ACISI QMS (owner,
+  1 Jan 2027): DHA gaps (G2-G4, G8) don't block QMS. Data protection
+  (ODPC) still applies to QMS (phone numbers). Healthcare shows "Coming
+  soon" on the home page (PR #90, live 1 Jan). Jangwani demo to be made
+  queue-only (owner site). QMS free trial: 2 weeks (not built yet).
 - **SMS provider: Mobile Sasa, live and confirmed working 23 Nov 2026**
   (PR #69 merged and deployed, token on the server; owner received the test
   SMS and a real OTP from "ACISI" and used it). Sender ID approved on
