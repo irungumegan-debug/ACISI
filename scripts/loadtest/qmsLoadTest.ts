@@ -12,6 +12,9 @@
  *   --waiting 150 (patients already in the queue at the start)
  *   --arrivals-per-hour 200  --service-seconds 90 (time per patient per room)
  *   --tvs 4  --pid <app process id, for memory and CPU>
+ *   --rush 50 --rush-minutes 5 --rush-after 2 (a rush of patients scanning the QR poster,
+ *     each from their own phone, starting that many minutes in; local copy only)
+ *   --feedback-share 0.5 (share of finished visits whose patient leaves feedback)
  *
  * Seeds its own clinic ("ACISI load test, delete me"), queue-only, with
  * staff sessions written straight into Redis (no PINs, no SMS: tickets
@@ -43,7 +46,7 @@ const NEXT: Record<string, string | null> = { Registration: 'Triage', Triage: 'D
 const LAB_SHARE = 0.3;
 
 interface Desk { token: string; line: string; label: string; servicePointId: string }
-interface State { clinicId: string; screenCode: string; adminToken: string; desks: Desk[]; points: Record<string, string> }
+interface State { clinicId: string; screenCode: string; joinCode?: string; adminToken: string; desks: Desk[]; points: Record<string, string> }
 
 function arg(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -57,8 +60,9 @@ const rand = (n: number) => crypto.randomBytes(n).toString('hex');
 async function seed(): Promise<void> {
   if (fs.existsSync(STATE_FILE)) throw new Error(`${STATE_FILE} exists: run cleanup first.`);
   const screenCode = crypto.randomBytes(6).toString('hex').slice(0, 6).replace(/[01il]/g, 'a');
+  const joinCode = `lt${rand(4)}`;
   const clinic = await prisma.clinic.create({
-    data: { name: CLINIC_NAME, ussdCode: `LT${rand(3)}`, inviteCode: `LT-${rand(4)}`, qmsEnabled: true, qmsOnly: true, qmsScreenCode: screenCode },
+    data: { name: CLINIC_NAME, ussdCode: `LT${rand(3)}`, inviteCode: `LT-${rand(4)}`, qmsEnabled: true, qmsOnly: true, qmsScreenCode: screenCode, qmsJoinCode: joinCode },
   });
   const points: Record<string, string> = {};
   for (const [i, l] of LINES.entries()) {
@@ -84,7 +88,7 @@ async function seed(): Promise<void> {
       desks.push({ token: await session(s), line: l.name, label, servicePointId: points[l.name] });
     }
   }
-  const state: State = { clinicId: clinic.id, screenCode, adminToken: await session(admin), desks, points };
+  const state: State = { clinicId: clinic.id, screenCode, joinCode, adminToken: await session(admin), desks, points };
   fs.writeFileSync(STATE_FILE, JSON.stringify(state), { mode: 0o600 });
   console.log(`Seeded "${CLINIC_NAME}": ${LINES.length} lines, ${desks.length} desks. State in ${STATE_FILE} (session tokens: keep private, delete with cleanup).`);
 }
@@ -130,12 +134,13 @@ const errors = new Map<string, number>();
 let base = 'http://localhost:3000';
 let running = true;
 
-async function call(label: string, method: string, url: string, token: string | null, body?: unknown): Promise<unknown> {
+async function call(label: string, method: string, url: string, token: string | null, body?: unknown, fromIp?: string): Promise<unknown> {
   const started = performance.now();
   try {
     const res = await fetch(`${base}${url}`, {
       method,
-      headers: { ...(token ? { Cookie: `${SESSION_COOKIE_NAME}=${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      // fromIp: a patient's own phone (the app trusts one proxy, as behind Nginx on the server).
+      headers: { ...(token ? { Cookie: `${SESSION_COOKIE_NAME}=${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(fromIp ? { 'X-Forwarded-For': fromIp } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(30_000),
     });
@@ -165,19 +170,51 @@ async function poller(ms: number, fn: () => Promise<unknown>, until: () => boole
 }
 
 const openTickets = new Set<string>();
+const codeById = new Map<string, string>();
 let created = 0;
 let finished = 0;
+let rushJoined = 0;
+let feedbackGiven = 0;
+let feedbackShare = 0;
 
-async function newTicket(state: State, token: string): Promise<void> {
-  const t = (await call('POST tickets (new ticket)', 'POST', '/api/staff/qms/tickets', token, {})) as { publicCode?: string; code?: string } | null;
-  const code = t?.publicCode ?? t?.code;
-  if (!code) return;
-  created++;
+/** Follows a ticket like the patient's open ticket page does (every 8 s) until the visit ends. */
+function followTicket(code: string): void {
   openTickets.add(code);
   void poller(8000, () => call('GET /api/qms/t/:code (patient page)', 'GET', `/api/qms/t/${code}`, null).then((r) => {
     const status = (r as { status?: string } | null)?.status;
     if (status && ['DONE', 'NO_SHOW', 'CANCELLED'].includes(status)) openTickets.delete(code);
   }), () => running && openTickets.has(code));
+}
+
+/** A patient scans the QR poster with their own phone (no phone number given, so no SMS). */
+async function joinFromPoster(state: State, n: number): Promise<void> {
+  const ip = `10.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
+  const r = (await call('POST /api/qms/join/:code (QR poster)', 'POST', `/api/qms/join/${state.joinCode}`, null, { phone: null }, ip)) as { code?: string; publicCode?: string; link?: string } | null;
+  const code = r?.code ?? r?.publicCode ?? (r?.link ?? '').split('/').pop();
+  if (!code) return;
+  created++;
+  rushJoined++;
+  followTicket(code);
+}
+
+async function giveFeedback(code: string): Promise<void> {
+  const view = (await call('GET /api/qms/t/:code (feedback page)', 'GET', `/api/qms/t/${code}`, null)) as { feedback?: { rooms?: { servicePointId?: string; id?: string }[] } } | null;
+  const rooms = view?.feedback?.rooms ?? [];
+  const r = await call('POST /api/qms/t/:code/feedback', 'POST', `/api/qms/t/${code}/feedback`, null, {
+    rating: 1 + Math.floor(Math.random() * 5),
+    recommend: Math.floor(Math.random() * 11),
+    rooms: rooms.map((x) => ({ servicePointId: x.servicePointId ?? x.id, rating: 1 + Math.floor(Math.random() * 5), praise: [], issues: [] })),
+  });
+  if (r) feedbackGiven++;
+}
+
+async function newTicket(state: State, token: string): Promise<void> {
+  const t = (await call('POST tickets (new ticket)', 'POST', '/api/staff/qms/tickets', token, {})) as { id?: string; publicCode?: string; code?: string } | null;
+  const code = t?.publicCode ?? t?.code;
+  if (!code) return;
+  created++;
+  if (t?.id) codeById.set(t.id, code);
+  followTicket(code);
   void state;
 }
 
@@ -199,7 +236,11 @@ async function deskWorker(state: State, desk: Desk, serviceMs: number): Promise<
     if (desk.line === 'Doctor' && Math.random() < LAB_SHARE) body = { action: 'SEND', sendToServicePointId: state.points.Lab };
     if (desk.line === 'Pharmacy') body = { action: 'END' };
     await call('POST tickets/:id/finish (done)', 'POST', `/api/staff/qms/tickets/${called.id}/finish`, desk.token, body);
-    if (desk.line === 'Pharmacy') finished++;
+    if (desk.line === 'Pharmacy') {
+      finished++;
+      const code = codeById.get(called.id);
+      if (code && Math.random() < feedbackShare) void giveFeedback(code);
+    }
   }
 }
 
@@ -231,6 +272,11 @@ async function run(): Promise<void> {
   const tvs = Number(arg('tvs', '4'));
   const pid = Number(arg('pid', '0'));
   const front = state.desks.find((d) => d.line === 'Registration')!;
+  const rush = Number(arg('rush', '0'));
+  const rushMinutes = Number(arg('rush-minutes', '5'));
+  const rushAfter = Number(arg('rush-after', '2'));
+  feedbackShare = Number(arg('feedback-share', '0'));
+  if (rush && base.includes('acisi.co.ke')) throw new Error('The rush simulates many phones and is for a local copy only.');
 
   console.log(`Base ${base}: ${state.desks.length} desks, ${tvs} TVs, ${waiting} patients waiting at the start, ${perHour} new patients an hour, ${serviceMs / 1000} s per patient per room, ${minutes} min.`);
   for (let i = 0; i < waiting; i++) await newTicket(state, front.token);
@@ -250,6 +296,19 @@ async function run(): Promise<void> {
   for (const d of state.desks) void deskWorker(state, d, serviceMs);
   for (let i = 0; i < tvs; i++) void poller(4000, () => call('GET /api/qms/screen/:code (TV)', 'GET', `/api/qms/screen/${state.screenCode}`, null));
   void poller(15000, () => call('GET alerts', 'GET', '/api/staff/qms/alerts', state.adminToken));
+  const rushDone = rush
+    ? (async () => {
+        await sleep(rushAfter * 60_000);
+        const rushStart = Date.now();
+        for (let i = 0; i < rush && running; i++) {
+          // Spread at random across the rush window, as people walk in.
+          const at = rushStart + Math.random() * rushMinutes * 60_000;
+          void sleep(Math.max(0, at - Date.now())).then(() => (running ? joinFromPoster(state, i + 1) : undefined));
+        }
+        await sleep(rushMinutes * 60_000);
+      })()
+    : Promise.resolve();
+  void rushDone;
   const arrivals = (async () => {
     while (running) {
       await sleep((3600_000 / Math.max(perHour, 1)) * -Math.log(1 - Math.random()));
@@ -272,7 +331,7 @@ async function run(): Promise<void> {
     console.log(`${label.padEnd(40)} ${String(s.length).padStart(6)} ${(s.length / seconds).toFixed(1).padStart(7)} ${pct(s, 50).toFixed(0).padStart(8)} ${pct(s, 95).toFixed(0).padStart(8)} ${pct(s, 99).toFixed(0).padStart(8)} ${s[s.length - 1].toFixed(0).padStart(8)}`);
   }
   console.log(`All requests: ${total} in ${seconds.toFixed(0)} s (${(total / seconds).toFixed(1)} a second).`);
-  console.log(`Tickets: ${created} created in all, ${finished} visits finished during the run, most open at once: ${maxOpen}.`);
+  console.log(`Tickets: ${created} created in all (${rushJoined} in the rush from the QR poster), ${finished} visits finished during the run, ${feedbackGiven} feedback forms sent, most open at once: ${maxOpen}.`);
   const errorCount = [...errors.values()].reduce((a, b) => a + b, 0);
   console.log(errorCount ? `Errors: ${errorCount}\n${[...errors.entries()].map(([k, v]) => `  ${k}: ${v}`).join('\n')}` : 'Errors: none');
   if (startCpu && endCpu) {
