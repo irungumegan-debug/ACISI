@@ -22,7 +22,9 @@ shows calls with a chime. No speakers or kiosk needed. Setup and deploy:
    (set in Queue setup), or finishes the visit when there is none. **Send
    somewhere else** picks any line, with "Come back to me" for lab-and-
    return. Also: Call again, Not ready (back to their place), Not here
-   (no-show; the front desk can bring them back to the front).
+   (no-show; the front desk can bring them back: after the next 2
+   patients who can be called, `QMS_BRING_BACK_AFTER`; at the end of the
+   line if fewer are waiting).
 4. **Finish.** The patient gets a feedback link (same live page). Open 7
    days, once per ticket. The form asks, for **each room the patient was
    called to** (at most 6, in visit order): 1-5 stars, "What went well?"
@@ -220,3 +222,15 @@ from home), and for a ticket from home the travel time and arrival time. Feedbac
 ratings (visit and per room), ticks, the help and recommend answers and
 the comment (encrypted), linked to the ticket and rooms, not to a person. Queue-only clinics' staff can reach only `/api/staff/(auth|legal|
 qms|clinic)`; everything else answers 403 `QMS_ONLY`.
+
+## Hospitals with their own system
+
+- **API and webhooks** (off until `QMS_API_ENABLED=true`): the hospital's
+  system makes, reads and cancels tickets and hears about calls.
+  `src/qms/integration/`, guide for IT teams `docs/QMS-API.md`.
+- **Work-account sign-in** (off until `SSO_ENABLED=true`): Microsoft 365 or
+  Google Workspace, `src/dashboard/sso/`, runbook "Single sign-on".
+- **Before a hospital goes live:** `docs/qms-hospitals/` (go-live
+  checklist, draft Data Processing Agreement and SLA, Mobile Sasa email),
+  load test results `docs/testing/qms-load-test-2026-12-25.md`, DPIA v1.9
+  section 2.8.

@@ -267,8 +267,13 @@ export async function submitConsultation(input: SubmitConsultationInput): Promis
         status: 'READY_FOR_CHECKOUT',
         diagnosis: input.diagnosis || null,
         diagnosisCodes: JSON.stringify(input.diagnosisCodes),
-        prescription: formatPrescriptionText(input.prescriptionItems, input.prescriptionAdvice),
-        carePlan: input.carePlan?.trim() || null,
+        // No medicine is allowed (owner, 29 Dec 2026). Advice then goes with the
+        // care plan, so it is never read as a prescription (FHIR, HIE, pharmacy).
+        prescription: input.prescriptionItems.length > 0 ? formatPrescriptionText(input.prescriptionItems, input.prescriptionAdvice) : null,
+        carePlan:
+          (input.prescriptionItems.length > 0
+            ? input.carePlan?.trim()
+            : [input.carePlan?.trim(), input.prescriptionAdvice?.trim() ? `Advice: ${input.prescriptionAdvice.trim()}` : ''].filter(Boolean).join('\n')) || null,
         // Printed on the patient's prescription PDF so this clinic can verify it.
         ...(input.prescriptionItems.length > 0 && !encounter.prescriptionRef ? { prescriptionRef: generatePrescriptionRef() } : {}),
         consultedByStaffId: input.staffId,

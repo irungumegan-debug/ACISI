@@ -19,6 +19,9 @@ import { logger } from '../utils/logger';
 import { Clinic, Staff } from '@prisma/client';
 import { recordAuditEvent } from '../services/auditService';
 import { prisma } from '../db/prisma';
+import { redis } from '../config/redis';
+import { env } from '../config/env';
+import { auditSsoRefused, finishSso, SSO_STATE_COOKIE, SsoError, startSso } from './sso/ssoService';
 import {
   isTrustedDevice,
   confirmAppSetup,
@@ -97,6 +100,12 @@ authRouter.post('/login', async (req, res) => {
 
 /** Creates the console session and its cookie, and answers the login request. */
 async function issueStaffSession(staff: Staff & { clinic: Clinic }, req: Request, res: Response): Promise<void> {
+  await setStaffSessionCookie(staff, req, res);
+  res.json({ staffName: staff.name, clinicName: staff.clinic.name, role: staff.role });
+}
+
+/** Creates the console session and sets its cookie (the caller answers the request). */
+async function setStaffSessionCookie(staff: Staff & { clinic: Clinic }, req: Request, res: Response): Promise<void> {
   const token = await createDashboardSession({
     staffId: staff.id,
     staffCode: staff.staffCode,
@@ -119,8 +128,6 @@ async function issueStaffSession(staff: Staff & { clinic: Clinic }, req: Request
     sameSite: 'lax',
     maxAge: dashboardSessionTtlSeconds(staff.role) * 1000,
   });
-
-  res.json({ staffName: staff.name, clinicName: staff.clinic.name, role: staff.role });
 }
 
 const verifyCodeSchema = z.object({
@@ -174,6 +181,66 @@ authRouter.post('/login/verify', async (req, res) => {
     });
   }
   await issueStaffSession(staff, req, res);
+});
+
+/* -------------------------------------------- single sign-on (src/dashboard/sso/) */
+
+const ssoStartSchema = z.object({ email: z.string().trim().email('Enter your work email').max(254) });
+const SSO_START_LIMIT = 20;
+
+/** Whether the login page offers "Sign in with your work account" (the server switch only; no clinic list). */
+authRouter.get('/sso/available', (_req, res) => {
+  res.json({ available: env.SSO_ENABLED });
+});
+
+/** Step 1: the work email picks the clinic; answers where to send the browser. */
+authRouter.post('/sso/start', async (req, res) => {
+  const parsed = ssoStartSchema.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Enter your work email' });
+  const bucket = `sso:start:${req.ip}`;
+  const tries = await redis.incr(bucket);
+  if (tries === 1) await redis.expire(bucket, 600);
+  if (tries > SSO_START_LIMIT) return void res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
+  try {
+    const { url, state } = await startSso(parsed.data.email);
+    res.cookie(SSO_STATE_COOKIE, state, { httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/api/staff/auth/sso' });
+    res.json({ url });
+  } catch (err) {
+    if (err instanceof SsoError) return void res.status(err.status).json({ error: err.message, code: err.code });
+    logger.error({ err }, 'Single sign-on could not start');
+    res.status(502).json({ error: 'Your organisation’s sign-in could not be reached. Try again, or use your staff ID and PIN.' });
+  }
+});
+
+/** Step 2: the provider sends the browser back here; ends on the console. */
+authRouter.get('/sso/callback', async (req, res) => {
+  const q = req.query as Record<string, string | undefined>;
+  const cookieState = req.cookies?.[SSO_STATE_COOKIE] as string | undefined;
+  res.clearCookie(SSO_STATE_COOKIE, { path: '/api/staff/auth/sso' });
+  const back = (fragment: string) => res.redirect(303, `/console/login#${fragment}`);
+  let staff: Staff & { clinic: Clinic };
+  try {
+    staff = await finishSso({ code: q.code, state: q.state, error: q.error, cookieState });
+  } catch (err) {
+    const code = err instanceof SsoError ? err.code : 'error';
+    if (!(err instanceof SsoError)) logger.error({ err }, 'Single sign-on could not finish');
+    await auditSsoRefused(code).catch(() => undefined);
+    return back(`sso_error=${encodeURIComponent(code)}`);
+  }
+  if (await isLockedOut(`staff:${staff.id}`)) return back('sso_error=locked');
+  await recordAuditEvent({ actorType: 'STAFF', actorId: staff.id, staffId: staff.id, clinicId: staff.clinicId, action: 'STAFF_SSO_LOGIN', entityType: 'Staff', entityId: staff.id });
+  // Admins and doctors: ACISI's own authenticator code as well, as with the PIN.
+  if (mfaRequiredFor(staff.role) && !(await isTrustedDevice(staff.id, req.cookies?.[TRUSTED_DEVICE_COOKIE] as string | undefined))) {
+    try {
+      const challenge = await startLoginChallenge(staff);
+      if (challenge) return back(`sso_challenge=${challenge.challengeId}&method=${challenge.method}${'phoneHint' in challenge && challenge.phoneHint ? `&hint=${encodeURIComponent(challenge.phoneHint)}` : ''}`);
+    } catch (err) {
+      if (err instanceof MfaError) return back('sso_error=locked');
+      throw err;
+    }
+  }
+  await setStaffSessionCookie(staff, req, res);
+  res.redirect(303, '/console/');
 });
 
 authRouter.post('/logout', async (req, res) => {

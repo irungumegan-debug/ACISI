@@ -196,7 +196,7 @@ export function QmsBoardPage() {
                         onClick={() =>
                           act(async () => {
                             await qmsApi.ticketAction(t.id, 'bring-back');
-                            return `Ticket ${t.number} is back, at the front of the line.`;
+                            return `Ticket ${t.number} is back in line, after the next 2 patients.`;
                           })
                         }
                       >

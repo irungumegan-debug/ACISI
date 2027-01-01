@@ -44,7 +44,18 @@ export interface ClinicStaffListItem {
   isActive: boolean;
   /** True once they have set up an authenticator app for multi-factor login. */
   authenticatorSetUp: boolean;
+  /** Has signed in with their work account (single sign-on) at least once. */
+  ssoLinked: boolean;
   presence: DoctorPresenceStatus | null;
+}
+
+export type SsoProvider = 'MICROSOFT' | 'GOOGLE';
+export interface SsoSettings {
+  /** SSO_ENABLED on the server. */
+  available: boolean;
+  /** The address to put in the app registration. */
+  redirectUri: string;
+  settings: { provider: SsoProvider; tenantId: string | null; clientId: string; emailDomain: string; enabled: boolean; hasSecret: boolean; updatedAt: string } | null;
 }
 
 export interface PatientListItem {
@@ -1250,6 +1261,36 @@ export interface QmsRemoteSettings {
   nowKenya: string;
 }
 
+export interface QmsApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface QmsWebhook {
+  id: string;
+  url: string;
+  isActive: boolean;
+  createdAt: string;
+  lastAttemptAt: string | null;
+  lastResult: string | null;
+  failuresInRow: number;
+}
+
+/** Queue setup → Connect your hospital system (ACISI QMS API). */
+export interface QmsIntegration {
+  enabled: boolean;
+  baseUrl: string;
+  keys: QmsApiKey[];
+  webhooks: QmsWebhook[];
+  maxKeys: number;
+  maxWebhooks: number;
+  events: string[];
+}
+
 export type QmsFinishAction = 'NEXT' | 'SEND' | 'END';
 export type QmsTicketAction = 'recall' | 'put-back' | 'no-show' | 'bring-back' | 'cancel' | 'arrived';
 
@@ -1277,6 +1318,24 @@ export const qmsApi = {
   },
   saveScreenVoice(voice: QmsScreenVoice) {
     return request<QmsScreenSettings>('/qms/screen/voice', { method: 'PUT', body: JSON.stringify({ voice }) });
+  },
+  integration() {
+    return request<QmsIntegration>('/qms/integration');
+  },
+  createApiKey(name: string) {
+    return request<QmsApiKey & { key: string }>('/qms/integration/keys', { method: 'POST', body: JSON.stringify({ name }) });
+  },
+  revokeApiKey(id: string) {
+    return request<{ ok: true }>(`/qms/integration/keys/${encodeURIComponent(id)}/revoke`, { method: 'POST' });
+  },
+  createWebhook(url: string) {
+    return request<QmsWebhook & { signingSecret: string }>('/qms/integration/webhooks', { method: 'POST', body: JSON.stringify({ url }) });
+  },
+  testWebhook(id: string) {
+    return request<{ ok: boolean; result: string }>(`/qms/integration/webhooks/${encodeURIComponent(id)}/test`, { method: 'POST' });
+  },
+  deleteWebhook(id: string) {
+    return request<{ ok: true }>(`/qms/integration/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   createTicket(input: { phone?: string | null; servicePointId?: string; priority?: boolean }) {
     return request<QmsCreatedTicket>('/qms/tickets', { method: 'POST', body: JSON.stringify(input) });
@@ -1500,6 +1559,22 @@ export const api = {
     return request<{ items: NationalRecordItem[] }>(`/hie/visits/${encodeURIComponent(encounterId)}/national-record`);
   },
 
+  getSsoSettings() {
+    return request<SsoSettings>('/clinic/sso');
+  },
+  saveSsoSettings(body: { provider: SsoProvider; tenantId: string | null; clientId: string; clientSecret: string | null; emailDomain: string; enabled: boolean }) {
+    return request<SsoSettings>('/clinic/sso', { method: 'PUT', body: JSON.stringify(body) });
+  },
+  setStaffEmail(staffId: string, email: string | null) {
+    return request<{ email: string | null; ssoLinked: boolean }>(`/clinic/staff/${staffId}/email`, { method: 'PUT', body: JSON.stringify({ email }) });
+  },
+  ssoAvailable() {
+    return request<{ available: boolean }>('/auth/sso/available');
+  },
+  /** Single sign-on step 1: answers the organisation's sign-in address to send the browser to. */
+  startSso(email: string) {
+    return request<{ url: string }>('/auth/sso/start', { method: 'POST', body: JSON.stringify({ email }) });
+  },
   getSurveillanceEmail() {
     return request<{ email: string | null; lastWeekSent: string | null; emailAvailable: boolean }>('/clinic/surveillance-email');
   },

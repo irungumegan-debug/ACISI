@@ -19,7 +19,7 @@ export function buildRequestLogger(baseLogger: Logger) {
   return pinoHttp({
     logger: baseLogger,
     autoLogging: {
-      ignore: (req) => req.url === '/healthz',
+      ignore: (req) => req.url === '/healthz' || req.url === '/readyz',
     },
     serializers: {
       req: (req: { method?: string; url?: string }) => ({ method: req.method, path: pathWithoutQuery(req.url) }),

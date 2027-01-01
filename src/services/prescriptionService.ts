@@ -93,7 +93,7 @@ export const prescriptionItemSchema = z.object({
 });
 export type PrescriptionItemInput = z.infer<typeof prescriptionItemSchema>;
 
-export const prescriptionItemsSchema = z.array(prescriptionItemSchema).min(1).max(MAX_PRESCRIPTION_ITEMS);
+export const prescriptionItemsSchema = z.array(prescriptionItemSchema).max(MAX_PRESCRIPTION_ITEMS);
 
 /** A line with its name resolved from DHA's list and every code checked. */
 export interface ResolvedPrescriptionItem {

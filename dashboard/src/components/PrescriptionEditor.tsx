@@ -88,6 +88,11 @@ function autoQuantity(l: DraftLine, options: PrescriptionOptions | null): string
   return perDay && dose && days ? String(Math.ceil(dose * perDay * days)) : '';
 }
 
+/** A line the doctor left untouched (no medicine chosen): ignored when signing. */
+export function isBlankLine(l: DraftLine): boolean {
+  return !l.productCode && l.drugName.trim() === '';
+}
+
 /** Problems that stop signing, per line (null when the line is complete). */
 export function lineProblem(l: DraftLine): string | null {
   if (!l.productCode && l.drugName.trim().length < 2) return 'Choose a medicine';
@@ -455,15 +460,16 @@ export function PrescriptionEditor({
             conflicts={conflicts.filter((c) => c.index === i)}
             onChange={(next) => onChange(lines.map((x) => (x.key === l.key ? next : x)))}
             onRemove={() => onChange(lines.filter((x) => x.key !== l.key))}
-            canRemove={lines.length > 1}
+            canRemove
           />
         ))}
       </ol>
       {lines.length < MAX_LINES && (
         <button type="button" onClick={() => onChange([...lines, emptyLine()])} className={`${btn.secondary} mt-3`}>
-          <Plus size={16} aria-hidden /> Add another medicine
+          <Plus size={16} aria-hidden /> {lines.length === 0 ? 'Add a medicine' : 'Add another medicine'}
         </button>
       )}
+      {lines.length === 0 && <p className="mt-2 text-sm text-ink-700">No medicine prescribed for this visit.</p>}
       <p className="mt-2 text-xs text-ink-500">
         Medicines from DHA&apos;s Kenya ePrescription list (Pharmacy and Poisons Board). The allergy check covers the patient&apos;s recorded
         allergies, brand names and drug groups (e.g. penicillins); it doesn&apos;t check cross-reactions between groups or allergies hidden

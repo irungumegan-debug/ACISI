@@ -38,6 +38,7 @@ Patient data must be stored and processed only in Kenya.
 systemctl status acisi --no-pager | head -5        # should say "active (running)"
 sudo journalctl -u acisi -n 50 --no-pager               # recent app logs
 curl -s https://acisi.co.ke/healthz; echo          # {"status":"ok"}
+curl -s https://acisi.co.ke/readyz; echo           # database, Redis, queue job: all "ok"
 free -h; df -h /                                   # memory and disk
 redis-cli info memory | grep used_memory_human     # Redis (cap 64 MB)
 systemctl list-timers acisi-backup.timer certbot.timer --no-pager
@@ -627,6 +628,60 @@ main server is left with the add-only key and nothing else.
   `acisi-db-*.dump.age` from the vault to the main server and run
   `sudo acisi-restore-test /path/to/that/file`.
 
+## Uptime alert (Angani)
+
+Gap G6. A check on the **Angani** server (not the main server: a monitor on
+the server it watches can't report that server being down) opens
+`https://acisi.co.ke/readyz` every minute. `/readyz` answers `ok` only when
+the app, the database, Redis and the once-a-minute queue job (QMS call
+reminders, "nearly next" SMS, queue alerts) all work; it returns only
+`ok`/`fail` per part, never data or error details.
+
+- After **3 failed checks in a row** (about 3 minutes): one SMS, "ACISI
+  ALERT: acisi.co.ke is down since 10:42 (failing: database)". A reminder
+  every hour while it stays down, and "ACISI is back up ... down about 25 min"
+  when it recovers. Times are Kenya time.
+- Once a day: an SMS if the HTTPS certificate ends within 14 days, or if
+  the backup vault on Angani says no new backup has arrived for 26 hours.
+- Every check is written down (`/var/lib/acisi-monitor/checks-YYYY-MM.csv`,
+  kept 400 days) with the outages (`incidents.csv`): evidence for DHA
+  records and for an uptime promise to clinics.
+- The SMS go through Mobile Sasa with ACISI's token, saved on Angani in
+  `/etc/acisi-monitor/monitor.env` (root only). They name no patient and
+  no data.
+
+**Install (once, about 10 minutes).** Needs: the main server updated with
+the release that has `/readyz` (until then it checks `/healthz`), and the
+Angani login from "Off-server backup copy (Angani)" step A.
+
+1. Copy the setup to Angani (from your computer or the main server;
+   replace `PORT` and `ADMIN` as in that section):
+   ```
+   scp -P PORT deploy/monitor/setup-uptime-monitor.sh ADMIN@102.221.32.220:
+   ssh -t -p PORT ADMIN@102.221.32.220 "sudo bash setup-uptime-monitor.sh"
+   ```
+   It asks for the phone numbers to alert (`2547XXXXXXXX`, commas between
+   them; Safaricom, because of the sender ID) and the Mobile Sasa token
+   (on the main server: `sudo grep MOBILESASA_API_TOKEN /etc/acisi/acisi.env`).
+   Nothing shows while you paste the token; that's normal.
+2. Test SMS (on Angani): `sudo acisi-uptime-check --test`. Each number
+   should get "ACISI monitor test ...". If it says "test SMS failed",
+   Mobile Sasa may only accept the main server's address: ask Mobile Sasa
+   to allow `102.221.32.220` too.
+3. Check it runs: `systemctl list-timers acisi-uptime.timer --no-pager` and
+   `journalctl -t acisi-uptime -n 5 --no-pager` (no lines means all
+   checks passed; only failures and SMS are logged).
+4. Real test, at a quiet time: on the main server
+   `sudo systemctl stop acisi`, wait 4 minutes for the ALERT SMS, then
+   `sudo systemctl start acisi` and wait for "back up". Note the date and
+   result in the DHA records log (G6).
+
+**Uptime per month** (for records or a clinic): `sudo acisi-uptime-report`.
+To change the numbers or the token, run step 1 again (Enter keeps the old
+ones). When an alert comes: "Everyday checks" and "Site shows 502 Bad
+Gateway" above; `failing: queue job` means the job worker is stuck:
+`sudo systemctl restart acisi`.
+
 ## Full rebuild test on the Angani server (fills the RTO blanks)
 
 Measures how long it takes to rebuild ACISI from nothing on a new server in
@@ -791,6 +846,115 @@ poster with the same phone: the next Call next calls it.
 **Switch off:** owner site → the clinic → Make full clinic, then Switch off. Undo the database change only if the
 release itself is rolled back: `prisma/rollback/20261204100000_qms.down.sql`.
 
+## ACISI QMS: connecting a hospital system (API and webhooks)
+
+For a hospital whose own records system should make queue tickets and
+hear about calls (first: Strathmore). Guide for their IT team:
+`docs/QMS-API.md` (send them that file). **Off** on the server until
+`QMS_API_ENABLED=true`; then each clinic's admin makes its own keys.
+
+**Deploy** (migration `20261225100000_qms_integration_api` runs on start;
+additive: one encrypted column `qmsExternalRef` on `qms_tickets`, tables
+`qms_api_keys` and `qms_webhooks`; undo only with the release:
+`prisma/rollback/20261225100000_qms_integration_api.down.sql`):
+
+1. Backup first, then "Updating the app".
+2. Only when a hospital is ready to connect, switch it on:
+   ```
+   sudo sed -i '/^QMS_API_ENABLED=/d' /etc/acisi/acisi.env && echo 'QMS_API_ENABLED=true' | sudo tee -a /etc/acisi/acisi.env >/dev/null
+   sudo systemctl restart acisi
+   ```
+3. Check: `curl -s https://acisi.co.ke/api/qms/v1/queue; echo` prints
+   `{"error":"..."}` with a 401 (the API answers and wants a key). While
+   the switch is off it is a 404 page.
+4. The hospital's admin: Queue setup → **Connect your hospital system** →
+   "Make a key" (shown once: hand it to IT through a password manager or
+   in person, never by SMS, WhatsApp or email in plain text), and "Add an
+   address" for webhooks (https only, the hospital's own server), then
+   "Send a test".
+
+What it holds: API keys only as a hash; the webhook signing secret and
+the hospital's visit reference (`externalRef`) encrypted; the reference is
+cleared the day after with the phone numbers. Webhooks carry ticket
+numbers, rooms and times, never phone numbers. Every key and address
+change is in the audit trail. An address that fails 100 times in a row is
+switched off (audit `QMS_WEBHOOK_DISABLED`); "Send a test" switches it
+back on.
+
+**Switch off:** remove a key (Queue setup → Remove) to cut one system off
+at once; or set `QMS_API_ENABLED=false` and restart to stop the API and
+all webhooks for every clinic.
+
+## Single sign-on (Microsoft 365 and Google Workspace)
+
+Lets a hospital's staff sign in with their own work accounts (OpenID
+Connect). The staff ID and PIN login always keeps working. ACISI keeps
+the role: the hospital's directory only says who the person is. Admins
+and doctors still enter their ACISI authenticator code. **Off** until
+`SSO_ENABLED=true` on the server and the clinic admin fills in Settings →
+Single sign-on.
+
+**Deploy** (migration `20261226100000_staff_sso` runs on start; additive:
+`staff.ssoSubject` and table `clinic_sso`, client secret encrypted; undo
+only with the release: `prisma/rollback/20261226100000_staff_sso.down.sql`):
+
+1. Backup first, then "Updating the app".
+2. When a hospital wants it:
+   ```
+   sudo sed -i '/^SSO_ENABLED=/d' /etc/acisi/acisi.env && echo 'SSO_ENABLED=true' | sudo tee -a /etc/acisi/acisi.env >/dev/null
+   sudo systemctl restart acisi
+   ```
+   `SSO_REDIRECT_BASE` defaults to `https://acisi.co.ke`; leave it.
+3. The hospital's IT team registers ACISI as a web app:
+   - **Microsoft:** Entra admin centre → App registrations → New
+     registration, "Accounts in this organizational directory only",
+     redirect (Web) `https://acisi.co.ke/api/staff/auth/sso/callback`;
+     then Certificates & secrets → New client secret. They give the
+     clinic admin the Directory (tenant) ID, Application (client) ID
+     and the secret value.
+   - **Google:** Google Cloud console (a project of their Workspace) →
+     OAuth consent screen "Internal" → Credentials → OAuth client ID, Web
+     application, same redirect address. They give the Client ID and
+     secret.
+4. The clinic admin: Settings → Single sign-on → fill in, email domain
+   (e.g. `strathmore.edu`), tick "Switch on", Save. Then Settings → Staff
+   & doctors → **Add work email** for each person (the first sign-in
+   matches on it; after that ACISI knows the account by its ID).
+5. Test: log out, "Sign in with your work account", type the work email,
+   sign in at Microsoft/Google, land on the console. An admin is asked
+   for the authenticator code.
+
+Refused sign-ins are in the audit trail as `STAFF_SSO_REFUSED` with a
+reason code (never the email). If the login page says "isn't linked",
+the admin adds or corrects that person's work email. **Client secrets
+expire** (Microsoft: at most 24 months): put the expiry date in the
+calendar; the admin pastes the new one in Settings → Single sign-on.
+Deactivating someone in ACISI stops their sign-in at once, whatever their
+work account says.
+
+**Switch off:** the admin unticks "Switch on" (that clinic), or
+`SSO_ENABLED=false` and restart (everyone back to staff ID and PIN).
+
+## Load test (ACISI QMS)
+
+`npm run loadtest:qms` (script `scripts/loadtest/qmsLoadTest.ts`) plays a
+busy queue against a running ACISI: staff desks calling and finishing,
+the board, the alerts page, TVs and patients' ticket pages, all polling
+as the real pages do. **Never against acisi.co.ke**: it refuses any
+address but this computer unless given `--allow-remote`, and the seed
+writes to whatever database `DATABASE_URL` points at. Use a copy.
+
+```
+npm run loadtest:qms -- seed
+npm run loadtest:qms -- run --base-url http://localhost:3000 --minutes 10 --waiting 150 --arrivals-per-hour 300 --service-seconds 90 --tvs 4 --pid <app pid>
+npm run loadtest:qms -- cleanup
+```
+
+It prints, per kind of request, how many, the 50/95/99th percentile
+times and errors, and the app's peak memory and CPU (`--pid`). Results
+of the 25 Dec 2026 run and what they do and don't show:
+`docs/testing/qms-load-test-2026-12-25.md`.
+
 ## Switching ACISI's M-Pesa to production (Buy Goods till)
 
 Do this only after the release that adds `MPESA_TILL_NUMBER` is deployed.
@@ -946,10 +1110,8 @@ root only). Check: `sudo certbot certificates` and `sudo certbot renew --dry-run
 
 ## Open items
 
-- **Uptime alerts (not set up yet):** add a free external check that opens
-  `https://acisi.co.ke/healthz` every few minutes and emails or texts you if it
-  fails (e.g. UptimeRobot or Better Stack). It only ever sees `{"status":"ok"}`,
-  never patient data. Add one before real clinics depend on ACISI.
+- **Uptime alerts (G6):** built: "Uptime alert (Angani)" above. Open until
+  it is installed on Angani and the stop/start test (step 4) is done.
 - **USSD:** the Africa's Talking simulator test failed after the move
   ("network is experiencing technical problems"). The callback is
   `https://acisi.co.ke/api/ussd`. Fix before USSD goes live (Dec 2026 / early 2027).

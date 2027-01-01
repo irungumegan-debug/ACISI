@@ -42,6 +42,6 @@ describe('isSafaricomNumber', () => {
 
 describe('maskPhoneForLog', () => {
   it('keeps only the country code and the last two digits', () => {
-    expect(maskPhoneForLog('+254712345678')).toBe('2547******78');
+    expect(maskPhoneForLog('+254712345678')).toBe('25********78');
   });
 });

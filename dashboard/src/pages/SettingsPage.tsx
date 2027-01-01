@@ -3,6 +3,7 @@ import { AdminDepartment, api, ApiError, ClinicStaffListItem, DoctorPresenceStat
 import { MfaSetupSection } from '../components/MfaSetupSection';
 import { PaymentSettingsSection } from '../components/PaymentSettingsSection';
 import { SurveillanceEmailSection } from '../components/SurveillanceEmailSection';
+import { SingleSignOnSection } from '../components/SingleSignOnSection';
 import { DepartmentsSection } from '../components/DepartmentsSection';
 import { LabTestsSection } from '../components/LabTestsSection';
 import { PharmacySettingSection } from '../components/Pharmacy';
@@ -159,6 +160,21 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
     }
   }
 
+  async function handleEditEmail(member: ClinicStaffListItem): Promise<void> {
+    const next = prompt(
+      `Work email for ${member.name} (${member.staffCode}).\n\nUsed to contact them, and to match them the first time they sign in with their work account. Changing it unlinks their work account. Leave empty to remove it.`,
+      member.email ?? '',
+    );
+    if (next === null) return;
+    setStaffError(null);
+    try {
+      const r = await api.setStaffEmail(member.id, next.trim() || null);
+      setStaff((prev) => prev && prev.map((s) => (s.id === member.id ? { ...s, email: r.email, ssoLinked: r.ssoLinked } : s)));
+    } catch (err) {
+      setStaffError(err instanceof ApiError ? err.message : 'Failed to save the email');
+    }
+  }
+
   async function handleMakeAdmin(member: ClinicStaffListItem): Promise<void> {
     if (
       !confirm(
@@ -280,6 +296,8 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
           </>
         )}
 
+        <SingleSignOnSection />
+
         <Card title="Staff & doctors" icon={UsersRound}>
           <p className="mb-4 text-sm text-ink-500">
             Reset a staff or doctor&apos;s PIN if they&apos;ve forgotten it (staff can&apos;t reset their own), and choose which departments each doctor
@@ -356,6 +374,10 @@ function ClinicSettings({ mfa, onMfaChanged }: { mfa: MfaStatus | null; onMfaCha
                         {togglingPresenceId === member.id ? 'Updating…' : member.presence === 'IN' ? 'Mark out today' : 'Mark in today'}
                       </button>
                     )}
+                    {member.ssoLinked && <Badge tone="success">Work account linked</Badge>}
+                    <button onClick={() => void handleEditEmail(member)} className={smallBtn}>
+                      {member.email ? 'Change email' : 'Add work email'}
+                    </button>
                     <button onClick={() => void handleResetPin(member)} disabled={resettingId === member.id} className={smallBtn}>
                       {resettingId === member.id ? 'Resetting…' : 'Reset PIN'}
                     </button>

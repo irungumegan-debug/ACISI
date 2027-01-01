@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AllergyConflict, api, ApiError, EncounterDetail, Icd11Code, IHR_TEXT, NotifiableAlert } from '../lib/api';
-import { describeLine, DraftLine, emptyLine, lineProblem, PrescriptionEditor, toPrescriptionLine, usePrescriptionOptions } from '../components/PrescriptionEditor';
+import { describeLine, DraftLine, emptyLine, isBlankLine, lineProblem, PrescriptionEditor, toPrescriptionLine, usePrescriptionOptions } from '../components/PrescriptionEditor';
 import { Medications } from '../components/Medications';
 import { Icd11Picker } from '../components/Icd11Picker';
 import { useAuth } from '../context/AuthContext';
@@ -74,7 +74,7 @@ export function DoctorEncounterPage() {
       setError('Choose at least one ICD-11 diagnosis');
       return;
     }
-    const problem = lines.map((l, i) => [i, lineProblem(l)] as const).find(([, p]) => p);
+    const problem = lines.map((l, i) => [i, isBlankLine(l) ? null : lineProblem(l)] as const).find(([, p]) => p);
     if (problem) {
       setError(`Medicine ${problem[0] + 1}: ${problem[1]}`);
       return;
@@ -97,7 +97,7 @@ export function DoctorEncounterPage() {
       const res = await api.submitConsultation(id, {
         diagnosisCodes: diagnosisCodes.map((c) => c.code),
         diagnosis,
-        prescriptionItems: lines.map(toPrescriptionLine),
+        prescriptionItems: lines.filter((l) => !isBlankLine(l)).map(toPrescriptionLine),
         prescriptionAdvice: advice.trim(),
         carePlan: carePlan.trim() || undefined,
         pin,
@@ -351,7 +351,8 @@ export function DoctorEncounterPage() {
                 </ul>
                 {diagnosis.trim() && <p className="whitespace-pre-wrap pl-6 text-ink-700">{diagnosis}</p>}
                 <ul className="space-y-1.5 text-ink-700">
-                  {lines.map((l, i) => (
+                  {lines.every(isBlankLine) && <li className="pl-6">No medicine prescribed.</li>}
+                  {lines.map((l, i) => isBlankLine(l) ? null : (
                     <li key={l.key} className="flex items-start gap-2">
                       <Pill size={15} aria-hidden className="mt-0.5 flex-none text-gold-700" />
                       <span>

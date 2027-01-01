@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import { Prisma, QmsTicket } from '@prisma/client';
 import { prisma } from '../db/prisma';
+import { emitTicketEvent } from './integration/webhooks';
 import { recordAuditEvent } from '../services/auditService';
 import { sendSms } from '../services/smsService';
 import { kenyaToday } from '../utils/kenyaTime';
 import { toE164 } from '../utils/phone';
 import { logger } from '../utils/logger';
-import { QMS_MAX_CALL_SMS, QMS_NEARLY_NEXT_AHEAD, QMS_NO_SHOW_LONG_WAIT_MINUTES, QMS_REMOTE_DEFAULT_SERVICE_MINUTES, QMS_REMOTE_GRACE_MINUTES } from './constants';
+import { QMS_BRING_BACK_AFTER, QMS_MAX_CALL_SMS, QMS_NEARLY_NEXT_AHEAD, QMS_NO_SHOW_LONG_WAIT_MINUTES, QMS_REMOTE_DEFAULT_SERVICE_MINUTES, QMS_REMOTE_GRACE_MINUTES } from './constants';
 import { callSms, feedbackSms, movedSms, remoteTicketSms, remoteTurnSms, ticketLabel, ticketSms } from './smsText';
 import { createAlert } from './alertService';
 
@@ -114,8 +115,11 @@ export interface CreateTicketInput {
   servicePointId?: string;
   phone?: string | null;
   priority?: boolean;
-  source: 'DESK' | 'QR' | 'REMOTE';
+  source: 'DESK' | 'QR' | 'REMOTE' | 'API';
   staffId?: string;
+  /** API only: the key the hospital's system used, and its own reference for the ticket. */
+  apiKeyId?: string;
+  externalRef?: string | null;
   /** REMOTE only: the patient's travel time (minutes). */
   travelMinutes?: number;
   /** ACISI clinics: the visit this ticket follows (src/qms/visitTicket.ts). */
@@ -163,6 +167,7 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
             servicePointId: point.id,
             createdByStaffId: input.staffId ?? null,
             encounterId: input.encounterId ?? null,
+            qmsExternalRef: input.externalRef ?? null,
           },
         });
         await tx.qmsTicketStep.create({ data: { ticketId: created.id, clinicId: input.clinicId, servicePointId: point.id, joinedAt: created.joinedLineAt } });
@@ -208,8 +213,9 @@ export async function createTicket(input: CreateTicketInput): Promise<CreatedTic
     action: 'QMS_TICKET_CREATED',
     entityType: 'QmsTicket',
     entityId: ticket.id,
-    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority, ...(ticket.travelMinutes != null ? { travelMinutes: ticket.travelMinutes } : {}) },
+    metadata: { number: ticket.number, servicePointId: point.id, source: input.source, smsable: Boolean(phone), priority: ticket.priority, ...(ticket.travelMinutes != null ? { travelMinutes: ticket.travelMinutes } : {}), ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}) },
   });
+  emitTicketEvent('QMS_TICKET_CREATED', ticket.id, input.clinicId);
 
   return { id: ticket.id, number: ticket.number, label: ticketLabel(ticket.number), publicCode: ticket.publicCode, servicePointName: point.name, peopleAhead: ahead, smsSent };
 }
@@ -256,6 +262,8 @@ async function openStep(ticketId: string) {
 
 async function audit(staffId: string, clinicId: string, action: string, ticket: QmsTicket, metadata: Record<string, unknown> = {}) {
   await recordAuditEvent({ actorType: 'STAFF', actorId: staffId, staffId, clinicId, action, entityType: 'QmsTicket', entityId: ticket.id, metadata: { number: ticket.number, ...metadata } });
+  // The hospital's own system, when it has a webhook (src/qms/integration/): queued, never waits.
+  emitTicketEvent(action, ticket.id, clinicId);
 }
 
 /** The ticket this staff member has called and not finished, if any. */
@@ -419,15 +427,57 @@ export async function noShow(staffId: string, clinicId: string, ticketId: string
   }
 }
 
-/** A no-show patient turned up after all: back to the front of the same line. */
+type LinePlace = Pick<QmsTicket, 'priority' | 'joinedLineAt' | 'source' | 'arrivedAt'>;
+
+/**
+ * Where "Bring back" puts a returning no-show in its line: after the next
+ * `after` patients who can be called (patients still on their way from home
+ * don't count), never ahead of their own priority group's rules. With fewer
+ * waiting, at the end of the line. The line is ordered by priority, then
+ * joinedLineAt (as callNext), so the place is expressed as those two values.
+ */
+export function bringBackPlace(waiting: LinePlace[], priority: boolean, now: Date, after: number = QMS_BRING_BACK_AFTER): { priority: boolean; joinedLineAt: Date } {
+  const line = [...waiting].sort((a, b) => Number(b.priority) - Number(a.priority) || a.joinedLineAt.getTime() - b.joinedLineAt.getTime());
+  // Index just after the `after`-th patient who can be called (the end if there are fewer).
+  let target = line.length;
+  let counted = 0;
+  for (let i = 0; i < line.length && after > 0; i++) {
+    if (isOnTheWay(line[i]!)) continue;
+    if (++counted === after) {
+      target = i + 1;
+      break;
+    }
+  }
+  if (after <= 0) target = 0;
+  // The ticket keeps its own priority, so it can only sit within its group.
+  const groupStart = priority ? 0 : line.filter((t) => t.priority).length;
+  const groupEnd = priority ? line.filter((t) => t.priority).length : line.length;
+  const k = Math.min(Math.max(target, groupStart), groupEnd);
+  const prev = k > groupStart ? line[k - 1]! : null;
+  const next = k < groupEnd ? line[k]! : null;
+  if (!next) return { priority, joinedLineAt: now }; // end of its group
+  if (!prev) return { priority, joinedLineAt: new Date(next.joinedLineAt.getTime() - 1) };
+  const gap = next.joinedLineAt.getTime() - prev.joinedLineAt.getTime();
+  return { priority, joinedLineAt: new Date(prev.joinedLineAt.getTime() + Math.max(1, Math.floor(gap / 2))) };
+}
+
+/** A no-show patient turned up after all: back in the same line, after the next QMS_BRING_BACK_AFTER patients. */
 export async function bringBack(staffId: string, clinicId: string, ticketId: string): Promise<void> {
   const ticket = await loadTicket(clinicId, ticketId);
   if (ticket.status !== 'NO_SHOW' || ticket.day !== kenyaToday()) throw new QmsError('Only a no-show from today can be brought back.');
   const now = new Date();
+  const waiting = await prisma.qmsTicket.findMany({
+    where: { clinicId, servicePointId: ticket.servicePointId, status: 'WAITING' },
+    orderBy: [{ priority: 'desc' }, { joinedLineAt: 'asc' }],
+    select: { priority: true, joinedLineAt: true, source: true, arrivedAt: true },
+    take: 100,
+  });
+  const place = bringBackPlace(waiting, ticket.priority, now);
   await prisma.qmsTicket.update({
     where: { id: ticket.id },
-    // A patient from home brought back by the front desk is standing there: arrived.
-    data: { status: 'WAITING', priority: true, closedAt: null, joinedLineAt: now, calledAt: null, calledByStaffId: null, calledDeskLabel: null, callSmsCount: 0, nearlyNextSentAt: now, ...(ticket.source === 'REMOTE' ? { arrivedAt: ticket.arrivedAt ?? now, turnReachedAt: null } : {}) },
+    // They are standing at the desk: arrivedAt = now, so boards and the long-wait alert count
+    // their wait from now, not from the earlier joinedLineAt that holds their place in line.
+    data: { status: 'WAITING', priority: place.priority, closedAt: null, joinedLineAt: place.joinedLineAt, arrivedAt: now, calledAt: null, calledByStaffId: null, calledDeskLabel: null, callSmsCount: 0, nearlyNextSentAt: now, ...(ticket.source === 'REMOTE' ? { turnReachedAt: null } : {}) },
   });
   await prisma.qmsTicketStep.create({ data: { ticketId: ticket.id, clinicId, servicePointId: ticket.servicePointId, joinedAt: now } });
   await audit(staffId, clinicId, 'QMS_TICKET_BROUGHT_BACK', ticket);
@@ -532,6 +582,7 @@ async function auditAs(
     entityId: ticket.id,
     metadata: { number: ticket.number, ...metadata },
   });
+  emitTicketEvent(action, ticket.id, ticket.clinicId);
 }
 
 /**

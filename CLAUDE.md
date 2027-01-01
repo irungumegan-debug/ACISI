@@ -35,6 +35,12 @@ USSD-first clinic management platform for small clinics in Kenya. See
   only. (See `src/mpesa/clinicStk.ts`; `CLINIC_MPESA_ENV` only allows
   `sandbox` today.)
 
+- **Launch 8 Jan 2027 is ACISI QMS only (owner, 29 Dec 2026):** ACISI
+  Healthcare to be switched off and shown "coming soon"; separate QMS and
+  Healthcare (plan and open questions in docs/testing/launch-2027-01-08.md).
+  Consultations may be signed with no medicine (owner, 29 Dec). SMS log lines
+  mask phones to first 2 + last 2 digits. SMS: Safaricom only for now; first
+  thing after Strathmore pays: Airtel sender ID. Telkom not planned.
 - **SMS provider: Mobile Sasa, live and confirmed working 23 Nov 2026**
   (PR #69 merged and deployed, token on the server; owner received the test
   SMS and a real OTP from "ACISI" and used it). Sender ID approved on
