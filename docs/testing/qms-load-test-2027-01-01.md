@@ -62,6 +62,10 @@ Patients on mobile data are less affected (mobile networks may also share
 addresses; not measured). The limit protects against fake tickets, so the
 fix needs a decision (options in the launch record).
 
+**Fixed on branch, 1 January 2027:** counted per phone (device cookie),
+with a backstop of 300 per address in 10 minutes. Re-test: 50 phones on
+one address, 50 tickets given.
+
 ## The live server, 1 January 2027, 19:10 EAT
 
 Owner ran `nproc; free -h; df -h /; uptime` on the server after the

@@ -169,7 +169,7 @@ export const QMS_WARNING_WORDS: readonly string[] = [
   'hatari',
 ];
 
-/** Self-service tickets from the QR poster: at most this many per address in QMS_JOIN_WINDOW_SECONDS. */
+/** Self-service tickets from the QR poster: at most this many per phone in QMS_JOIN_WINDOW_SECONDS (see publicLimits.ts). */
 export const QMS_JOIN_LIMIT = 5;
 export const QMS_JOIN_WINDOW_SECONDS = 10 * 60;
 
@@ -179,8 +179,14 @@ export const QMS_REMOTE_GRACE_MINUTES = 10;
 export const QMS_REMOTE_TRAVEL_CHOICES: readonly number[] = [15, 30, 45, 60, 90];
 /** Check in from home: time per patient used for the "leave now" estimate when a room has no history yet. */
 export const QMS_REMOTE_DEFAULT_SERVICE_MINUTES = 10;
-/** Check in from home: at most this many remote tickets per address in QMS_JOIN_WINDOW_SECONDS. */
+/** Check in from home: at most this many remote tickets per phone in QMS_JOIN_WINDOW_SECONDS. */
 export const QMS_REMOTE_JOIN_LIMIT = 3;
+/**
+ * Backstop per internet address for the public queue pages, in
+ * QMS_JOIN_WINDOW_SECONDS: phones on one Wi-Fi share an address, so this is
+ * far above a rush (load test 1 Jan 2027: 150 check-ins in 5 minutes).
+ */
+export const QMS_NETWORK_LIMIT = 300;
 
 /**
  * ACISI clinics: a patient who checked in from the portal (or USSD) gets

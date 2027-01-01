@@ -1,17 +1,18 @@
 import { Request, Response, Router } from 'express';
 import { z } from 'zod';
-import { redis } from '../config/redis';
 import { QMS_JOIN_LIMIT, QMS_JOIN_WINDOW_SECONDS, QMS_MORE_FEEDBACK_MAX, QMS_REMOTE_JOIN_LIMIT } from './constants';
 import { arriveAtClinic, clinicForRemoteCode, remoteJoin, remoteStatus } from './remoteService';
 import { addMoreFeedback, clinicForJoinCode, publicTicketView, submitFeedback } from './publicService';
 import { createTicket, QmsError } from './ticketService';
 import { screenView } from './screenService';
+import { overQmsLimit } from './publicLimits';
 
 /**
  * Public ACISI QMS API (no login): /api/qms. The patient's live ticket page
  * and feedback form (by the random code in their link), and taking a ticket
  * from the clinic's QR poster, checking in from home (/remote/<code>) and
- * arriving with a ticket from home (poster scan). Rate-limited per address.
+ * arriving with a ticket from home (poster scan). Rate-limited per phone,
+ * with a higher backstop per internet address (publicLimits.ts).
  */
 export const qmsPublicRouter = Router();
 
@@ -21,13 +22,6 @@ function fail(res: Response, err: unknown): void {
     return;
   }
   throw err;
-}
-
-async function overLimit(kind: string, req: Request, max: number): Promise<boolean> {
-  const key = `qms:${kind}:${req.ip ?? 'unknown'}`;
-  const count = await redis.incr(key);
-  if (count === 1) await redis.expire(key, QMS_JOIN_WINDOW_SECONDS);
-  return count > max;
 }
 
 qmsPublicRouter.get('/t/:code', async (req, res) => {
@@ -50,7 +44,7 @@ const feedbackSchema = z.object({
 });
 
 qmsPublicRouter.post('/t/:code/feedback', async (req, res) => {
-  if (await overLimit('feedback', req, 20)) return void res.status(429).json({ error: 'Too many tries, please wait a few minutes.' });
+  if (await overQmsLimit('feedback', req, res, 20)) return void res.status(429).json({ error: 'Too many tries, please wait a few minutes.' });
   const parsed = feedbackSchema.safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: 'Choose a rating from 1 to 5.' });
   try {
@@ -72,7 +66,7 @@ const joinSchema = z.object({ phone: z.string().trim().max(20).optional().nullab
 qmsPublicRouter.post('/join/:joinCode', async (req, res) => {
   const clinic = await clinicForJoinCode(req.params.joinCode!);
   if (!clinic) return void res.status(404).json({ error: 'This queue link is not valid or the queue is closed.' });
-  if (await overLimit('join', req, QMS_JOIN_LIMIT)) return void res.status(429).json({ error: 'Too many tickets from this phone. Please ask at the front desk.' });
+  if (await overQmsLimit('join', req, res, QMS_JOIN_LIMIT)) return void res.status(429).json({ error: 'Too many tickets from this phone. Please ask at the front desk.' });
   const parsed = joinSchema.safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: 'Check the phone number' });
   try {
@@ -89,7 +83,7 @@ const arriveSchema = z.object({ code: z.string().max(20).optional().nullable(), 
 qmsPublicRouter.post('/join/:joinCode/arrive', async (req, res) => {
   const clinic = await clinicForJoinCode(req.params.joinCode!);
   if (!clinic) return void res.status(404).json({ error: 'This queue link is not valid or the queue is closed.' });
-  if (await overLimit('arrive', req, 10)) return void res.status(429).json({ error: 'Too many tries. Please ask at the front desk.' });
+  if (await overQmsLimit('arrive', req, res, 10)) return void res.status(429).json({ error: 'Too many tries. Please ask at the front desk.' });
   const parsed = arriveSchema.safeParse(req.body);
   if (!parsed.success || (!parsed.data.code && !parsed.data.phone)) return void res.status(400).json({ error: 'Enter the phone number you checked in with.' });
   try {
@@ -112,7 +106,7 @@ const remoteSchema = z.object({ phone: z.string().trim().min(1).max(20), travelM
 qmsPublicRouter.post('/remote/:code', async (req, res) => {
   const clinic = await clinicForRemoteCode(req.params.code!);
   if (!clinic) return void res.status(404).json({ error: 'Checking in from home is not open for this clinic.' });
-  if (await overLimit('remote', req, QMS_REMOTE_JOIN_LIMIT)) return void res.status(429).json({ error: 'Too many check-ins from this phone. Please try again later.' });
+  if (await overQmsLimit('remote', req, res, QMS_REMOTE_JOIN_LIMIT)) return void res.status(429).json({ error: 'Too many check-ins from this phone. Please try again later.' });
   const parsed = remoteSchema.safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: 'Enter your phone number and how long it takes you to get here.' });
   try {
@@ -126,7 +120,7 @@ const moreSchema = z.object({ text: z.string().max(QMS_MORE_FEEDBACK_MAX) });
 
 /* "Add more" after sending feedback (once). */
 qmsPublicRouter.post('/t/:code/feedback/more', async (req, res) => {
-  if (await overLimit('feedback', req, 20)) return void res.status(429).json({ error: 'Too many tries, please wait a few minutes.' });
+  if (await overQmsLimit('feedback', req, res, 20)) return void res.status(429).json({ error: 'Too many tries, please wait a few minutes.' });
   const parsed = moreSchema.safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: `Write up to ${QMS_MORE_FEEDBACK_MAX} characters.` });
   try {
@@ -142,7 +136,7 @@ qmsPublicRouter.get('/screen/:code', async (req, res) => {
   const view = await screenView(req.params.code!);
   if (!view) {
     // Only wrong links count (a working TV asks every few seconds), so guessing codes is slow.
-    if (await overLimit('screen-miss', req, 30)) return void res.status(429).json({ error: 'Too many tries, please wait a while.' });
+    if (await overQmsLimit('screen-miss', req, res, 30, 30)) return void res.status(429).json({ error: 'Too many tries, please wait a while.' });
     return void res.status(404).json({ error: 'This screen link is not valid or the queue is off.' });
   }
   res.set('Cache-Control', 'no-store');
