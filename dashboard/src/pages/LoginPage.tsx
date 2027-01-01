@@ -48,7 +48,7 @@ export function LoginPage() {
     const ssoError = hash.get('sso_error');
     const ssoChallenge = hash.get('sso_challenge');
     if (ssoError || ssoChallenge) window.history.replaceState(null, '', window.location.pathname);
-    if (ssoError) setError(SSO_ERRORS[ssoError] ?? SSO_ERRORS.error);
+    if (ssoError) setError(SSO_ERRORS[ssoError] ?? SSO_ERRORS.error ?? 'Sign-in with your work account didn’t work. Please try again.');
     const method = hash.get('method');
     if (ssoChallenge && (method === 'authenticator' || method === 'sms')) {
       setChallenge({ mfaRequired: true, challengeId: ssoChallenge, method, phoneHint: hash.get('hint') ?? undefined });
