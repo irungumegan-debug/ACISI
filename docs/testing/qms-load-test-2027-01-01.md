@@ -65,7 +65,7 @@ fix needs a decision (options in the launch record).
 ## The live server, 1 January 2027, 19:10 EAT
 
 Owner ran `nproc; free -h; df -h /; uptime` on the server after the
-release of PRs #89 and #90 (ACISI Healthcare paused, no real clinics on it):
+release of PRs #89 and #90 (ACISI Healthcare shown as "coming soon"; owner: no real clinics or patients use it):
 
 | | |
 |---|---|
