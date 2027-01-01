@@ -14,6 +14,7 @@ const PRODUCTS = [
     icon: Ticket,
     tone: 'teal',
     name: 'ACISI QMS',
+    comingSoon: false,
     tagline: 'Queue management on the patient’s own phone.',
     text: 'Patients scan a QR code, get a number and follow their place in line on their phone. No TV screens, no paper tickets. Works next to the system your clinic already uses.',
     points: ['Numbers and live position on the phone', 'SMS when it’s their turn', 'Feedback and weekly wait-time reports'],
@@ -23,6 +24,7 @@ const PRODUCTS = [
     icon: Hospital,
     tone: 'gold',
     name: 'ACISI Healthcare',
+    comingSoon: true,
     tagline: 'The whole clinic visit, on one record.',
     text: 'Check-in, the queue, doctor’s notes, prescriptions, lab results and payments, for patients, doctors and clinic staff, without the paper files.',
     points: ['Patients check in before they arrive', 'Notes and prescriptions typed, not written', 'Bills, payments and receipts at checkout'],
@@ -71,6 +73,7 @@ export function HomePage() {
                   <p.icon size={26} aria-hidden />
                 </span>
                 <h3>{p.name}</h3>
+                {p.comingSoon && <span className="coming-soon-badge">Coming soon</span>}
                 <p className="product-tagline">{p.tagline}</p>
                 <p className="product-text">{p.text}</p>
                 <ul>

@@ -583,7 +583,7 @@ function IntegrationCard() {
   return (
     <Card title="Connect your hospital system" icon={Cable}>
       {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {notice && <Notice tone="ok">{notice}</Notice>}
       <p className="text-sm text-ink-500">
         For your IT team, if your own system should take tickets or hear when numbers are called. It sees ticket
         numbers, lines and status only, never phone numbers. Most clinics don&apos;t need this.

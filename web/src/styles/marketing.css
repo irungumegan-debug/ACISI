@@ -2082,6 +2082,19 @@ a.contact-card:hover {
   font-size: 28px;
   letter-spacing: -0.02em;
 }
+.coming-soon-badge {
+  display: inline-block;
+  align-self: flex-start;
+  width: fit-content;
+  margin: 0 0 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 .product-tagline {
   margin: 0 0 14px;
   font-weight: 600;
