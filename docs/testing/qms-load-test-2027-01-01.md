@@ -62,6 +62,21 @@ Patients on mobile data are less affected (mobile networks may also share
 addresses; not measured). The limit protects against fake tickets, so the
 fix needs a decision (options in the launch record).
 
+## The live server, 1 January 2027, 19:10 EAT
+
+Owner ran `nproc; free -h; df -h /; uptime` on the server after the
+release of PRs #89 and #90 (ACISI Healthcare paused, no real clinics on it):
+
+| | |
+|---|---|
+| Processor | 1 core |
+| Memory | 886 MiB usable in all; 375 MiB used, 510 MiB available |
+| Swap | 2.0 GiB, 93 MiB used |
+| Disk | 19 GB; 6.5 GB used, 12 GB free (36%) |
+| Load average | 0.06 / 0.49 / 0.40 (1, 5, 15 min), up 7 days |
+
+Bandwidth: not measured (check the HostAfrica plan).
+
 ## Capacity
 
 Both runs used a small part of one core (6% and 11%). In the
